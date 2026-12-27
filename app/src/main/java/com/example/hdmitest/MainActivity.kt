@@ -1,55 +1,30 @@
 package com.example.hdmitest
 
-import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
-import android.media.tv.TvContract
-import android.media.tv.TvView
+import android.content.Intent
 import android.os.Bundle
-import android.widget.TextView
+import android.provider.Settings
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var tvView: TvView
-    private lateinit var tvLog: TextView
-    private val hdmi1Id = "com.droidlogic.tvinput/.services.Hdmi1InputService/HW5"
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // جعل خلفية النافذة شفافة حتى تظهر طبقة فيديو الـ HDMI خلفها
-        window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-        setContentView(R.layout.activity_main)
 
-        tvView = findViewById(R.id.tvView)
-        tvLog = findViewById(R.id.tvLog)
-
-        tvView.setCallback(object : TvView.TvInputCallback() {
-            override fun onConnectionFailed(inputId: String) {
-                tvLog.text = "❌ ConnectionFailed: $inputId"
+        try {
+            // 1. فتح إعدادات أندرويد الافتراضية
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+            finish()
+        } catch (e: Exception) {
+            try {
+                // 2. بديل مباشر لحزمة إعدادات أندرويد الأصلية إذا تم حجب الافتراضية
+                val intent = Intent()
+                intent.setClassName("com.android.settings", "com.android.settings.Settings")
+                startActivity(intent)
+                finish()
+            } catch (ex: Exception) {
+                Toast.makeText(this, "تعذر فتح الإعدادات: ${ex.message}", Toast.LENGTH_LONG).show()
             }
-
-            override fun onDisconnected(inputId: String) {
-                tvLog.text = "⚠️ Disconnected: $inputId"
-            }
-
-            override fun onVideoAvailable(inputId: String) {
-                tvLog.text = "✅ HDMI1 شغال!"
-                try {
-                    tvView.setStreamVolume(0f)
-                } catch (_: Exception) {}
-            }
-
-            override fun onVideoUnavailable(inputId: String, reason: Int) {
-                tvLog.text = "⚠️ VideoUnavailable (reason: $reason)"
-            }
-        })
-
-        val channelUri = TvContract.buildChannelUriForPassthroughInput(hdmi1Id)
-        tvView.tune(hdmi1Id, channelUri)
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        tvView.reset()
+        }
     }
 }
