@@ -8,11 +8,11 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.example.hdmitest"
+        applicationId = "com.haauto.cctv"
         minSdk = 23
         targetSdk = 28
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = 1
+        versionName = "1.0.0"
     }
 
     buildTypes {
