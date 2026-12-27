@@ -18,7 +18,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvLog: TextView
     private val tag = "HDMI_TEST"
     private val handler = Handler(Looper.getMainLooper())
-    private var gotCallback = false
+
+    private var inputs: List<TvInputInfo> = emptyList()
+    private var currentIndex = 0
+    private var gotVideo = false
+    private var stepFinished = false
+    private var timeoutRunnable: Runnable? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,87 +34,112 @@ class MainActivity : AppCompatActivity() {
 
         tvView.setCallback(object : TvView.TvInputCallback() {
             override fun onConnectionFailed(inputId: String) {
-                gotCallback = true
-                appendLog("❌ ConnectionFailed: $inputId")
+                if (gotVideo || stepFinished) return
+                stepFinished = true
+                appendLog("   ❌ ConnectionFailed")
+                scheduleNext(1000)
             }
 
             override fun onDisconnected(inputId: String) {
-                gotCallback = true
-                appendLog("⚠️ Disconnected: $inputId")
+                if (gotVideo || stepFinished) return
+                stepFinished = true
+                appendLog("   ⚠️ Disconnected")
+                scheduleNext(1000)
             }
 
             override fun onVideoAvailable(inputId: String) {
-                gotCallback = true
-                appendLog("✅ VideoAvailable! الصورة اشتغلت من: $inputId")
+                if (gotVideo) return
+                gotVideo = true
+                stepFinished = true
+                cancelTimeout()
+                appendLog("   ✅ VideoAvailable! اشتغلت الصورة على: $inputId")
                 try {
-                    tvView.setStreamVolume(0f) // كتم صوت HDMI بعد نجاح تشغيل الصورة
+                    tvView.setStreamVolume(0f) // كتم الصوت بعد نجاح الصورة
                 } catch (e: Exception) {
-                    appendLog("⚠️ Volume error: ${e.message}")
+                    appendLog("   ⚠️ Volume error: ${e.message}")
                 }
             }
 
             override fun onVideoUnavailable(inputId: String, reason: Int) {
-                gotCallback = true
-                appendLog("⚠️ VideoUnavailable ($inputId) reason code: $reason")
+                if (gotVideo || stepFinished) return
+                appendLog("   ⚠️ VideoUnavailable (reason: $reason)")
+                // لا ننتقل فوراً لأن بعض الشاشات ترسل reason=1 لحظياً قبل ظهور الصورة
             }
         })
 
-        checkAndTuneHdmi()
+        loadInputsAndStart()
     }
 
-    private fun checkAndTuneHdmi() {
+    private fun loadInputsAndStart() {
         val manager = getSystemService(Context.TV_INPUT_SERVICE) as? TvInputManager
         if (manager == null) {
             appendLog("❌ الجهاز لا يدعم TvInputManager")
             return
         }
 
-        val inputs = manager.tvInputList
-        if (inputs.isEmpty()) {
+        val allInputs = manager.tvInputList
+        if (allInputs.isEmpty()) {
             appendLog("❌ القائمة فارغة (no TV inputs found)")
             return
         }
 
-        appendLog("تم العثور على ${inputs.size} مداخل:")
+        // نرتب المداخل بحيث تبدأ بمداخل HDMI أولاً ثم الباقي
+        inputs = allInputs.sortedByDescending { it.type == TvInputInfo.TYPE_HDMI }
 
-        var targetHdmi: TvInputInfo? = null
+        appendLog("تم العثور على ${inputs.size} مداخل — جاري تجربتها بالترتيب:\n")
+        currentIndex = 0
+        testNextInput()
+    }
 
-        for (info in inputs) {
-            val label = info.loadLabel(this)?.toString() ?: "No Label"
-            val isHdmi = info.type == TvInputInfo.TYPE_HDMI
-            val typeStr = if (isHdmi) "HDMI" else "TYPE_${info.type}"
+    private fun testNextInput() {
+        if (gotVideo) return
 
-            appendLog("• [$typeStr] $label\n  ID: ${info.id}")
-
-            if (isHdmi) {
-                if (targetHdmi == null || label.contains("1") || info.id.contains("HDMI1", true)) {
-                    targetHdmi = info
-                }
-            }
+        if (currentIndex >= inputs.size) {
+            appendLog("\n🏁 انتهى فحص كل المداخل ولم يعمل أي مدخل فيديو.")
+            return
         }
 
-        if (targetHdmi != null) {
-            val inputId = targetHdmi.id
-            val channelUri = TvContract.buildChannelUriForPassthroughInput(inputId)
+        val info = inputs[currentIndex]
+        val label = info.loadLabel(this)?.toString() ?: "No Label"
+        val typeStr = if (info.type == TvInputInfo.TYPE_HDMI) "HDMI" else "TYPE_${info.type}"
+        val inputId = info.id
+        val channelUri = TvContract.buildChannelUriForPassthroughInput(inputId)
 
-            appendLog("\n▶ جاري تجربة تشغيل: ${targetHdmi.loadLabel(this)} ($inputId)")
-            try {
-                gotCallback = false
-                tvView.reset()
-                tvView.tune(inputId, channelUri)
+        stepFinished = false
+        cancelTimeout()
 
-                // تنبيه بعد 8 ثواني إذا لم يصل أي رد من نظام الشاشة
-                handler.postDelayed({
-                    if (!gotCallback) {
-                        appendLog("\n⏱ لا يوجد رد من النظام بعد 8 ثواني (احتمال صلاحيات DroidLogic مقفولة أو لا توجد إشارة على HDMI1)")
-                    }
-                }, 8000)
-            } catch (e: Exception) {
-                appendLog("❌ خطأ أثناء تشغيل tune: ${e.message}")
-            }
-        } else {
-            appendLog("\n❌ لم يتم العثور على مدخل من نوع TYPE_HDMI")
+        appendLog("▶ [${currentIndex + 1}/${inputs.size}] $typeStr - $label")
+
+        try {
+            tvView.reset()
+            tvView.tune(inputId, channelUri)
+        } catch (e: Exception) {
+            stepFinished = true
+            appendLog("   ❌ Exception: ${e.message}")
+            scheduleNext(1000)
+            return
         }
+
+        // مهلة 6 ثواني لكل مدخل
+        timeoutRunnable = Runnable {
+            if (!gotVideo && !stepFinished) {
+                stepFinished = true
+                appendLog("   ⏱ لا يوجد رد/صورة بعد 6 ثواني، جاري الانتقال للمدخل التالي...")
+                scheduleNext(500)
+            }
+        }
+        handler.postDelayed(timeoutRunnable!!, 6000)
+    }
+
+    private fun scheduleNext(delayMs: Long) {
+        cancelTimeout()
+        currentIndex++
+        handler.postDelayed({ testNextInput() }, delayMs)
+    }
+
+    private fun cancelTimeout() {
+        timeoutRunnable?.let { handler.removeCallbacks(it) }
+        timeoutRunnable = null
     }
 
     private fun appendLog(msg: String) {
@@ -121,6 +151,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        cancelTimeout()
         handler.removeCallbacksAndMessages(null)
         tvView.reset()
     }
