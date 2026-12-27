@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.*
@@ -21,19 +22,37 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-data class CameraConfig(var name: String, var url: String)
+private data class CameraConfig(val name: String, val url: String)
+private data class CameraStream(val vlc: LibVLC, val player: MediaPlayer, val index: Int)
 
 class MainActivity : AppCompatActivity() {
-    private val cameras = mutableListOf<CameraConfig>()
-    private val players = mutableListOf<Pair<LibVLC, MediaPlayer>>()
-    private lateinit var cameraGrid: LinearLayout
-    private lateinit var clock: TextView
-    private lateinit var status: TextView
+    private val cameras = MutableList(5) { CameraConfig("كاميرا ${it + 1}", "") }
+    private val streams = mutableListOf<CameraStream>()
     private val handler = Handler(Looper.getMainLooper())
-    private val tick = object : Runnable {
+    private lateinit var clockView: TextView
+    private lateinit var statusView: TextView
+    private lateinit var facilityView: TextView
+    private lateinit var mainTile: FrameLayout
+    private lateinit var sideTiles: List<FrameLayout>
+    private var facilityName = "مركز المراقبة"
+    private var lastReconnect = 0L
+
+    private val clockTask = object : Runnable {
         override fun run() {
-            if (::clock.isInitialized) clock.text = SimpleDateFormat("yyyy/MM/dd   HH:mm:ss", Locale("ar")).format(Date())
+            if (::clockView.isInitialized) {
+                clockView.text = SimpleDateFormat("EEEE  yyyy/MM/dd  HH:mm:ss", Locale("ar")).format(Date())
+            }
             handler.postDelayed(this, 1000)
+        }
+    }
+    private val watchdogTask = object : Runnable {
+        override fun run() {
+            val now = System.currentTimeMillis()
+            if (now - lastReconnect > 12000 && streams.any { !it.player.isPlaying }) {
+                lastReconnect = now
+                streams.filter { !it.player.isPlaying }.forEach { try { it.player.play() } catch (_: Exception) {} }
+            }
+            handler.postDelayed(this, 12000)
         }
     }
 
@@ -41,163 +60,11 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemUi()
-        loadCameras()
+        loadSettings()
         buildDashboard()
-        handler.post(tick)
+        handler.post(clockTask)
+        handler.postDelayed(watchdogTask, 12000)
         startStreams()
-    }
-
-    private fun hideSystemUi() {
-        @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN
-            or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-            or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-            or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
-    }
-
-    private fun buildDashboard() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(22, 14, 22, 14)
-            setBackgroundColor(0xFF07111F.toInt())
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-        }
-        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val brand = TextView(this).apply {
-            text = "مركز المراقبة الذكي"
-            textSize = 25f; setTextColor(0xFFFFFFFF.toInt()); typeface = android.graphics.Typeface.DEFAULT_BOLD
-        }
-        clock = TextView(this).apply { textSize = 17f; setTextColor(0xFFB7C9DA.toInt()); gravity = Gravity.CENTER }
-        val settings = Button(this).apply { text = "الإعدادات"; setOnClickListener { showSettings() } }
-        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(clock, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(settings)
-        root.addView(header)
-
-        status = TextView(this).apply {
-            text = "جاهز — أضف روابط RTSP من الإعدادات"
-            textSize = 14f; setTextColor(0xFF55D6A5.toInt()); setPadding(4, 8, 4, 10)
-        }
-        root.addView(status)
-        cameraGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_LTR }
-        root.addView(cameraGrid, LinearLayout.LayoutParams(-1, 0, 1f))
-        val footer = TextView(this).apply {
-            text = "البث المحلي يعمل دون إنترنت خارجي • اضغط الإعدادات لإدارة الكاميرات"
-            textSize = 12f; setTextColor(0xFF71869C.toInt()); gravity = Gravity.CENTER; setPadding(0, 8, 0, 0)
-        }
-        root.addView(footer)
-        setContentView(root)
-        renderTiles()
-    }
-
-    private fun renderTiles() {
-        cameraGrid.removeAllViews()
-        for (rowIndex in 0..1) {
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            for (col in 0..1) {
-                val index = rowIndex * 2 + col
-                val tile = FrameLayout(this).apply {
-                    setBackgroundColor(0xFF142438.toInt())
-                    setPadding(3, 3, 3, 3)
-                }
-                val label = TextView(this).apply {
-                    text = cameras.getOrNull(index)?.name ?: "كاميرا ${index + 1} — غير مضافة"
-                    textSize = 15f; setTextColor(0xFFFFFFFF.toInt())
-                    setBackgroundColor(0x9907111F.toInt()); setPadding(10, 7, 10, 7)
-                    layoutParams = FrameLayout.LayoutParams(-1, -2, Gravity.TOP)
-                }
-                tile.addView(label)
-                row.addView(tile, LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(5, 5, 5, 5) })
-                tile.tag = "camera_$index"
-            }
-            cameraGrid.addView(row, LinearLayout.LayoutParams(-1, 0, 1f))
-        }
-    }
-
-    private fun startStreams() {
-        stopStreams()
-        var active = 0
-        cameras.take(4).forEachIndexed { index, camera ->
-            if (camera.url.isBlank()) return@forEachIndexed
-            try {
-                val vlc = LibVLC(this, arrayListOf("--rtsp-tcp", "--network-caching=500", "--clock-jitter=0"))
-                val player = MediaPlayer(vlc)
-                val tile = findViewByTag(cameraGrid, "camera_$index") as? FrameLayout ?: return@forEachIndexed
-                val video = VLCVideoLayout(this)
-                tile.addView(video, 0, FrameLayout.LayoutParams(-1, -1))
-                player.attachViews(video, null, false, false)
-                val media = Media(vlc, android.net.Uri.parse(camera.url))
-                media.setHWDecoderEnabled(true, false)
-                media.addOption(":rtsp-tcp")
-                media.addOption(":network-caching=500")
-                player.media = media
-                media.release()
-                player.play()
-                players.add(vlc to player)
-                active++
-            } catch (e: Exception) {
-                status.text = "تعذر تشغيل بعض الكاميرات: تحقق من رابط RTSP والشبكة"
-            }
-        }
-        if (active > 0) status.text = "يتم تشغيل $active كاميرا"
-        else status.text = "لا توجد روابط كاميرات مضافة — افتح الإعدادات"
-    }
-
-    private fun findViewByTag(view: android.view.ViewGroup, tag: String): View? {
-        for (i in 0 until view.childCount) {
-            val child = view.getChildAt(i)
-            if (child.tag == tag) return child
-            if (child is android.view.ViewGroup) findViewByTag(child, tag)?.let { return it }
-        }
-        return null
-    }
-
-    private fun stopStreams() {
-        players.forEach { (vlc, player) ->
-            try { player.stop(); player.detachViews(); player.release(); vlc.release() } catch (_: Exception) {}
-        }
-        players.clear()
-        if (::cameraGrid.isInitialized) {
-            for (i in 0 until cameraGrid.childCount) {
-                val row = cameraGrid.getChildAt(i) as? LinearLayout ?: continue
-                for (j in 0 until row.childCount) {
-                    val tile = row.getChildAt(j) as? FrameLayout ?: continue
-                    for (k in tile.childCount - 1 downTo 0) {
-                        if (tile.getChildAt(k) is VLCVideoLayout) tile.removeViewAt(k)
-                    }
-                }
-            }
-        }
-    }
-
-    private fun showSettings() {
-        val options = arrayOf("إعداد الكاميرا 1", "إعداد الكاميرا 2", "إعداد الكاميرا 3", "إعداد الكاميرا 4", "إعادة تحميل البث", "تشغيل إذاعة القرآن", "إيقاف إذاعة القرآن")
-        AlertDialog.Builder(this).setTitle("إعدادات لوحة المراقبة")
-            .setItems(options) { _, which ->
-                when (which) {
-                    in 0..3 -> editCamera(which)
-                    4 -> { renderTiles(); startStreams() }
-                    5 -> startService(android.content.Intent(this, QuranService::class.java).also { it.action = "START" })
-                    6 -> stopService(android.content.Intent(this, QuranService::class.java))
-                }
-            }.setNegativeButton("إغلاق", null).show()
-    }
-
-    private fun editCamera(index: Int) {
-        val current = cameras.getOrNull(index) ?: CameraConfig("كاميرا ${index + 1}", "")
-        val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
-        val name = EditText(this).apply { hint = "اسم الكاميرا"; setText(current.name); textDirection = View.TEXT_DIRECTION_RTL }
-        val url = EditText(this).apply { hint = "rtsp://username:password@IP:554/stream"; setText(current.url); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI }
-        form.addView(name); form.addView(url)
-        AlertDialog.Builder(this).setTitle("بيانات الكاميرا ${index + 1}").setView(form)
-            .setPositiveButton("حفظ") { _, _ ->
-                while (cameras.size <= index) cameras.add(CameraConfig("كاميرا ${cameras.size + 1}", ""))
-                cameras[index] = CameraConfig(name.text.toString().ifBlank { "كاميرا ${index + 1}" }, url.text.toString().trim())
-                saveCameras(); renderTiles(); startStreams()
-            }.setNeutralButton("حذف") { _, _ ->
-                if (index < cameras.size) cameras[index] = CameraConfig("كاميرا ${index + 1}", "")
-                saveCameras(); renderTiles(); startStreams()
-            }.setNegativeButton("إلغاء", null).show()
     }
 
     private fun securePrefs() = EncryptedSharedPreferences.create(
@@ -207,23 +74,217 @@ class MainActivity : AppCompatActivity() {
         EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
     )
 
-    private fun saveCameras() {
-        val array = JSONArray()
-        cameras.forEach { array.put(JSONObject().put("name", it.name).put("url", it.url)) }
-        securePrefs().edit().putString("cameras", array.toString()).apply()
+    private fun loadSettings() {
+        try {
+            val prefs = securePrefs()
+            facilityName = prefs.getString("facility", facilityName) ?: facilityName
+            val arr = JSONArray(prefs.getString("cameras", "[]") ?: "[]")
+            for (i in 0 until minOf(arr.length(), cameras.size)) {
+                val item = arr.getJSONObject(i)
+                cameras[i] = CameraConfig(item.optString("name", "كاميرا ${i + 1}"), item.optString("url", ""))
+            }
+        } catch (_: Exception) { }
     }
 
-    private fun loadCameras() {
-        try {
-            val raw = securePrefs().getString("cameras", "[]") ?: "[]"
-            val array = JSONArray(raw)
-            for (i in 0 until array.length()) {
-                val item = array.getJSONObject(i)
-                cameras.add(CameraConfig(item.optString("name"), item.optString("url")))
+    private fun saveSettings() {
+        val arr = JSONArray()
+        cameras.forEach { arr.put(JSONObject().put("name", it.name).put("url", it.url)) }
+        securePrefs().edit().putString("facility", facilityName).putString("cameras", arr.toString()).apply()
+    }
+
+    private fun hideSystemUi() {
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    private fun buildDashboard() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(10))
+            setBackgroundColor(0xFF07111D.toInt())
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
+        facilityView = TextView(this).apply {
+            text = facilityName; textSize = 24f; setTextColor(0xFFF3F7FC.toInt())
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        clockView = TextView(this).apply {
+            textSize = 17f; setTextColor(0xFFB7C9DA.toInt()); gravity = Gravity.CENTER
+        }
+        val settings = Button(this).apply {
+            text = "الإعدادات"; textSize = 15f; isFocusable = true
+            setOnClickListener { showSettings() }
+        }
+        header.addView(facilityView, LinearLayout.LayoutParams(0, -2, 1.2f))
+        header.addView(clockView, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(settings)
+        root.addView(header)
+
+        statusView = TextView(this).apply {
+            text = "نظام مراقبة الكاميرات"; textSize = 13f
+            setTextColor(0xFF59D6AE.toInt()); setPadding(0, dp(5), 0, dp(8))
+        }
+        root.addView(statusView)
+
+        val body = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_LTR }
+        mainTile = createTile(0)
+        body.addView(mainTile, LinearLayout.LayoutParams(0, -1, 1.65f).apply { setMargins(dp(4), dp(3), dp(8), dp(3)) })
+        val side = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val tiles = (1..4).map { createTile(it) }
+        row1.addView(tiles[0], LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(6)) })
+        row1.addView(tiles[1], LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(6)) })
+        row2.addView(tiles[2], LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(dp(3), dp(6), dp(3), dp(3)) })
+        row2.addView(tiles[3], LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(dp(3), dp(6), dp(3), dp(3)) })
+        side.addView(row1, LinearLayout.LayoutParams(-1, 0, 1f))
+        side.addView(row2, LinearLayout.LayoutParams(-1, 0, 1f))
+        body.addView(side, LinearLayout.LayoutParams(0, -1, 1f))
+        root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val footer = TextView(this).apply {
+            text = "HA AUTO CCTV  •  البث المحلي متاح دون إنترنت خارجي"
+            textSize = 11f; setTextColor(0xFF73869B.toInt()); gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, 0)
+        }
+        root.addView(footer)
+        setContentView(root)
+    }
+
+    private fun createTile(index: Int): FrameLayout {
+        val tile = FrameLayout(this).apply {
+            setBackgroundColor(0xFF132337.toInt())
+            isFocusable = true
+            isFocusableInTouchMode = true
+            contentDescription = "كاميرا ${index + 1}"
+        }
+        val placeholder = TextView(this).apply {
+            text = "لا يوجد بث"; textSize = 17f; setTextColor(0xFF91A5BA.toInt())
+            gravity = Gravity.CENTER
+        }
+        tile.addView(placeholder, FrameLayout.LayoutParams(-1, -1))
+        val label = TextView(this).apply {
+            text = cameras[index].name; textSize = 14f; setTextColor(0xFFFFFFFF.toInt())
+            setBackgroundColor(0xCC07111D.toInt()); setPadding(dp(9), dp(6), dp(9), dp(6))
+        }
+        tile.addView(label, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+        tile.tag = "tile_${index}"
+        return tile
+    }
+
+    private fun refreshLabels() {
+        val tiles = mutableListOf(mainTile)
+        sideTiles.forEach { tiles.add(it) }
+        tiles.forEachIndexed { i, tile ->
+            val label = tile.getChildAt(tile.childCount - 1) as? TextView
+            label?.text = cameras[i].name
+        }
+    }
+
+    private fun startStreams() {
+        stopStreams()
+        val tiles = listOf(mainTile) + sideTiles
+        cameras.forEachIndexed { index, camera ->
+            if (camera.url.isBlank()) return@forEachIndexed
+            try {
+                val vlc = LibVLC(this, arrayListOf("--rtsp-tcp", "--network-caching=700", "--clock-jitter=0"))
+                val player = MediaPlayer(vlc)
+                val video = VLCVideoLayout(this)
+                val tile = tiles[index]
+                tile.addView(video, 0, FrameLayout.LayoutParams(-1, -1))
+                player.attachViews(video, null, false, false)
+                val media = Media(vlc, android.net.Uri.parse(camera.url))
+                media.setHWDecoderEnabled(true, false)
+                media.addOption(":rtsp-tcp")
+                media.addOption(":network-caching=700")
+                player.media = media
+                media.release()
+                player.play()
+                streams.add(CameraStream(vlc, player, index))
+            } catch (_: Exception) {
+                statusView.text = "تعذر بدء بث إحدى الكاميرات — راجع رابط RTSP"
             }
-        } catch (_: Exception) { cameras.clear() }
+        }
+        val count = streams.size
+        statusView.text = if (count == 0) "جاهز — أضف روابط RTSP من الإعدادات" else "عدد الكاميرات المضافة: $count  •  إعادة اتصال تلقائية"
+    }
+
+    private fun stopStreams() {
+        streams.forEach {
+            try { it.player.stop(); it.player.detachViews(); it.player.release(); it.vlc.release() } catch (_: Exception) {}
+        }
+        streams.clear()
+        if (::mainTile.isInitialized) {
+            (listOf(mainTile) + sideTiles).forEach { tile ->
+                for (i in tile.childCount - 1 downTo 0) {
+                    if (tile.getChildAt(i) is VLCVideoLayout) tile.removeViewAt(i)
+                }
+            }
+        }
+    }
+
+    private fun showSettings() {
+        val choices = arrayOf("اسم المنشأة", "الكاميرا الرئيسية", "الكاميرا 2", "الكاميرا 3", "الكاميرا 4", "الكاميرا 5", "إعادة تحميل البث")
+        AlertDialog.Builder(this).setTitle("إعدادات النظام").setItems(choices) { _, which ->
+            when (which) {
+                0 -> editFacility()
+                1 -> editCamera(0)
+                in 2..5 -> editCamera(which - 1)
+                6 -> startStreams()
+            }
+        }.setNegativeButton("إغلاق", null).show()
+    }
+
+    private fun editFacility() {
+        val field = EditText(this).apply { setText(facilityName); hint = "اسم المنشأة" }
+        AlertDialog.Builder(this).setTitle("اسم المنشأة").setView(field)
+            .setPositiveButton("حفظ") { _, _ ->
+                facilityName = field.text.toString().trim().ifBlank { "مركز المراقبة" }
+                facilityView.text = facilityName
+                saveSettings()
+            }.setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun editCamera(index: Int) {
+        val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        val name = EditText(this).apply { hint = "اسم الكاميرا"; setText(cameras[index].name) }
+        val url = EditText(this).apply {
+            hint = "rtsp://user:password@192.168.1.10:554/stream"
+            setText(cameras[index].url)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        }
+        form.addView(name)
+        form.addView(url)
+        AlertDialog.Builder(this).setTitle("إعداد الكاميرا ${index + 1}").setView(form)
+            .setPositiveButton("حفظ") { _, _ ->
+                cameras[index] = CameraConfig(name.text.toString().trim().ifBlank { "كاميرا ${index + 1}" }, url.text.toString().trim())
+                saveSettings()
+                refreshLabels()
+                startStreams()
+            }
+            .setNeutralButton("حذف الرابط") { _, _ ->
+                cameras[index] = CameraConfig("كاميرا ${index + 1}", "")
+                saveSettings()
+                refreshLabels()
+                startStreams()
+            }.setNegativeButton("إلغاء", null).show()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_MENU) { showSettings(); return true }
+        return super.onKeyDown(keyCode, event)
     }
 
     override fun onResume() { super.onResume(); hideSystemUi() }
-    override fun onDestroy() { handler.removeCallbacks(tick); stopStreams(); super.onDestroy() }
+    override fun onDestroy() {
+        handler.removeCallbacks(clockTask)
+        handler.removeCallbacks(watchdogTask)
+        stopStreams()
+        super.onDestroy()
+    }
 }
