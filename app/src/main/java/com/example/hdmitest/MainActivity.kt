@@ -6,6 +6,8 @@ import android.media.tv.TvInputInfo
 import android.media.tv.TvInputManager
 import android.media.tv.TvView
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -15,6 +17,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvView: TvView
     private lateinit var tvLog: TextView
     private val tag = "HDMI_TEST"
+    private val handler = Handler(Looper.getMainLooper())
+    private var gotCallback = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,18 +29,27 @@ class MainActivity : AppCompatActivity() {
 
         tvView.setCallback(object : TvView.TvInputCallback() {
             override fun onConnectionFailed(inputId: String) {
+                gotCallback = true
                 appendLog("❌ ConnectionFailed: $inputId")
             }
 
             override fun onDisconnected(inputId: String) {
+                gotCallback = true
                 appendLog("⚠️ Disconnected: $inputId")
             }
 
             override fun onVideoAvailable(inputId: String) {
+                gotCallback = true
                 appendLog("✅ VideoAvailable! الصورة اشتغلت من: $inputId")
+                try {
+                    tvView.setStreamVolume(0f) // كتم صوت HDMI بعد نجاح تشغيل الصورة
+                } catch (e: Exception) {
+                    appendLog("⚠️ Volume error: ${e.message}")
+                }
             }
 
             override fun onVideoUnavailable(inputId: String, reason: Int) {
+                gotCallback = true
                 appendLog("⚠️ VideoUnavailable ($inputId) reason code: $reason")
             }
         })
@@ -81,8 +94,16 @@ class MainActivity : AppCompatActivity() {
 
             appendLog("\n▶ جاري تجربة تشغيل: ${targetHdmi.loadLabel(this)} ($inputId)")
             try {
-                tvView.setStreamVolume(0f)
+                gotCallback = false
+                tvView.reset()
                 tvView.tune(inputId, channelUri)
+
+                // تنبيه بعد 8 ثواني إذا لم يصل أي رد من نظام الشاشة
+                handler.postDelayed({
+                    if (!gotCallback) {
+                        appendLog("\n⏱ لا يوجد رد من النظام بعد 8 ثواني (احتمال صلاحيات DroidLogic مقفولة أو لا توجد إشارة على HDMI1)")
+                    }
+                }, 8000)
             } catch (e: Exception) {
                 appendLog("❌ خطأ أثناء تشغيل tune: ${e.message}")
             }
@@ -100,6 +121,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        handler.removeCallbacksAndMessages(null)
         tvView.reset()
     }
 }
