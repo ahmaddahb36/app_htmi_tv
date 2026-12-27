@@ -1,291 +1,250 @@
 package com.example.hdmitest
 
 import android.app.AlertDialog
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.Gravity
+import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
-import android.view.WindowManager
-import android.widget.*
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
-import org.json.JSONArray
 import org.json.JSONObject
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.util.VLCVideoLayout
+import java.net.URL
 import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-
-private data class CameraConfig(val name: String, val url: String)
-private data class CameraStream(val vlc: LibVLC, val player: MediaPlayer, val index: Int)
+import java.util.*
+import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
-    private val cameras = MutableList(5) { CameraConfig("كاميرا ${it + 1}", "") }
-    private val streams = mutableListOf<CameraStream>()
-    private val handler = Handler(Looper.getMainLooper())
-    private lateinit var clockView: TextView
-    private lateinit var statusView: TextView
-    private lateinit var facilityView: TextView
-    private lateinit var mainTile: FrameLayout
-    private lateinit var sideTiles: List<FrameLayout>
-    private var facilityName = "مركز المراقبة"
-    private var lastReconnect = 0L
 
-    private val clockTask = object : Runnable {
-        override fun run() {
-            if (::clockView.isInitialized) {
-                clockView.text = SimpleDateFormat("EEEE  yyyy/MM/dd  HH:mm:ss", Locale("ar")).format(Date())
-            }
-            handler.postDelayed(this, 1000)
-        }
-    }
-    private val watchdogTask = object : Runnable {
-        override fun run() {
-            val now = System.currentTimeMillis()
-            if (now - lastReconnect > 12000 && streams.any { !it.player.isPlaying }) {
-                lastReconnect = now
-                streams.filter { !it.player.isPlaying }.forEach { try { it.player.play() } catch (_: Exception) {} }
-            }
-            handler.postDelayed(this, 12000)
-        }
-    }
+    private var libVlc: LibVLC? = null
+    private val players = mutableListOf<MediaPlayer>()
+    private val handler = Handler(Looper.getMainLooper())
+    private var pinBuffer = StringBuilder()
+    private val prayerTimes = mutableMapOf<String, String>()
+    private var lastAdhanKey = ""
+
+    private lateinit var tvDateTime: TextView
+    private lateinit var tvPrayerBar: TextView
+    private lateinit var tvNextPrayerBadge: TextView
+    private lateinit var tvPortBadge: TextView
+    private lateinit var tvDvrStatus: TextView
+    private lateinit var tvAdhanBanner: TextView
+
+    private val prefs by lazy { getSharedPreferences("sha_tv_prefs", Context.MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        hideSystemUi()
-        loadSettings()
-        buildDashboard()
-        handler.post(clockTask)
-        handler.postDelayed(watchdogTask, 12000)
-        startStreams()
+        setContentView(R.layout.activity_main)
+
+        tvDateTime = findViewById(R.id.tvDateTime)
+        tvPrayerBar = findViewById(R.id.tvPrayerBar)
+        tvNextPrayerBadge = findViewById(R.id.tvNextPrayerBadge)
+        tvPortBadge = findViewById(R.id.tvPortBadge)
+        tvDvrStatus = findViewById(R.id.tvDvrStatus)
+        tvAdhanBanner = findViewById(R.id.tvAdhanBanner)
+
+        startCameras()
+        startQuranService()
+        fetchPrayerTimes()
+        startClockLoop()
     }
 
-    private fun securePrefs() = EncryptedSharedPreferences.create(
-        this, "ha_cctv_secure",
-        MasterKey.Builder(this).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
-        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-    )
+    private fun startCameras() {
+        releaseCameras()
+        val ip = prefs.getString("ip", "192.168.1.50") ?: "192.168.1.50"
+        val port = prefs.getString("port", "554") ?: "554"
+        val user = prefs.getString("user", "admin") ?: "admin"
+        val pass = prefs.getString("pass", "123456") ?: "123456"
 
-    private fun loadSettings() {
-        try {
-            val prefs = securePrefs()
-            facilityName = prefs.getString("facility", facilityName) ?: facilityName
-            val arr = JSONArray(prefs.getString("cameras", "[]") ?: "[]")
-            for (i in 0 until minOf(arr.length(), cameras.size)) {
-                val item = arr.getJSONObject(i)
-                cameras[i] = CameraConfig(item.optString("name", "كاميرا ${i + 1}"), item.optString("url", ""))
-            }
-        } catch (_: Exception) { }
-    }
+        tvPortBadge.text = "RTSP: $port"
+        tvDvrStatus.text = "● $ip"
 
-    private fun saveSettings() {
-        val arr = JSONArray()
-        cameras.forEach { arr.put(JSONObject().put("name", it.name).put("url", it.url)) }
-        securePrefs().edit().putString("facility", facilityName).putString("cameras", arr.toString()).apply()
-    }
+        val camIds = listOf(R.id.cam1, R.id.cam2, R.id.cam3, R.id.cam4, R.id.cam5, R.id.cam6, R.id.cam7)
+        val options = arrayListOf("--rtsp-tcp", "--network-caching=400", "--no-audio")
+        libVlc = LibVLC(this, options)
 
-    private fun hideSystemUi() {
-        @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN or
-            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
-    }
+        camIds.forEachIndexed { index, viewId ->
+            val layout = findViewById<VLCVideoLayout>(viewId)
+            val ch = index + 1
+            // الكاميرا الأولى بث أساسي (01)، والبقية بث فرعي (02) لتخفيف الحمل على الشاشة
+            val streamCode = if (ch == 1) "101" else "${ch}02"
+            val url = "rtsp://$user:$pass@$ip:$port/Streaming/Channels/$streamCode"
 
-    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-
-    private fun buildDashboard() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(10), dp(18), dp(10))
-            setBackgroundColor(0xFF07111D.toInt())
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-        }
-        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
-        facilityView = TextView(this).apply {
-            text = facilityName; textSize = 24f; setTextColor(0xFFF3F7FC.toInt())
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-        }
-        clockView = TextView(this).apply {
-            textSize = 17f; setTextColor(0xFFB7C9DA.toInt()); gravity = Gravity.CENTER
-        }
-        val settings = Button(this).apply {
-            text = "الإعدادات"; textSize = 15f; isFocusable = true
-            setOnClickListener { showSettings() }
-        }
-        header.addView(facilityView, LinearLayout.LayoutParams(0, -2, 1.2f))
-        header.addView(clockView, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(settings)
-        root.addView(header)
-
-        statusView = TextView(this).apply {
-            text = "نظام مراقبة الكاميرات"; textSize = 13f
-            setTextColor(0xFF59D6AE.toInt()); setPadding(0, dp(5), 0, dp(8))
-        }
-        root.addView(statusView)
-
-        val body = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_LTR }
-        mainTile = createTile(0)
-        body.addView(mainTile, LinearLayout.LayoutParams(0, -1, 1.65f).apply { setMargins(dp(4), dp(3), dp(8), dp(3)) })
-        val side = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        sideTiles = (1..4).map { createTile(it) }
-        val tiles = sideTiles
-        row1.addView(tiles[0], LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(6)) })
-        row1.addView(tiles[1], LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(6)) })
-        row2.addView(tiles[2], LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(dp(3), dp(6), dp(3), dp(3)) })
-        row2.addView(tiles[3], LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(dp(3), dp(6), dp(3), dp(3)) })
-        side.addView(row1, LinearLayout.LayoutParams(-1, 0, 1f))
-        side.addView(row2, LinearLayout.LayoutParams(-1, 0, 1f))
-        body.addView(side, LinearLayout.LayoutParams(0, -1, 1f))
-        root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        val footer = TextView(this).apply {
-            text = "HA AUTO CCTV  •  البث المحلي متاح دون إنترنت خارجي"
-            textSize = 11f; setTextColor(0xFF73869B.toInt()); gravity = Gravity.CENTER
-            setPadding(0, dp(6), 0, 0)
-        }
-        root.addView(footer)
-        setContentView(root)
-    }
-
-    private fun createTile(index: Int): FrameLayout {
-        val tile = FrameLayout(this).apply {
-            setBackgroundColor(0xFF132337.toInt())
-            isFocusable = true
-            isFocusableInTouchMode = true
-            contentDescription = "كاميرا ${index + 1}"
-        }
-        val placeholder = TextView(this).apply {
-            text = "لا يوجد بث"; textSize = 17f; setTextColor(0xFF91A5BA.toInt())
-            gravity = Gravity.CENTER
-        }
-        tile.addView(placeholder, FrameLayout.LayoutParams(-1, -1))
-        val label = TextView(this).apply {
-            text = cameras[index].name; textSize = 14f; setTextColor(0xFFFFFFFF.toInt())
-            setBackgroundColor(0xCC07111D.toInt()); setPadding(dp(9), dp(6), dp(9), dp(6))
-        }
-        tile.addView(label, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
-        tile.tag = "tile_${index}"
-        return tile
-    }
-
-    private fun refreshLabels() {
-        val tiles = mutableListOf(mainTile)
-        sideTiles.forEach { tiles.add(it) }
-        tiles.forEachIndexed { i, tile ->
-            val label = tile.getChildAt(tile.childCount - 1) as? TextView
-            label?.text = cameras[i].name
+            val mp = MediaPlayer(libVlc)
+            mp.attachViews(layout, null, false, false)
+            val media = Media(libVlc, Uri.parse(url))
+            media.setHWDecoderEnabled(true, false)
+            media.addOption(":network-caching=400")
+            media.addOption(":rtsp-tcp")
+            mp.media = media
+            media.release()
+            mp.play()
+            players.add(mp)
         }
     }
 
-    private fun startStreams() {
-        stopStreams()
-        val tiles = listOf(mainTile) + sideTiles
-        cameras.forEachIndexed { index, camera ->
-            if (camera.url.isBlank()) return@forEachIndexed
+    private fun releaseCameras() {
+        players.forEach {
+            try { it.stop(); it.detachViews(); it.release() } catch (_: Exception) {}
+        }
+        players.clear()
+        try { libVlc?.release() } catch (_: Exception) {}
+        libVlc = null
+    }
+
+    private fun startQuranService() {
+        val radioUrl = prefs.getString(
+            "audio_url",
+            "http://backup.qurango.net/radio/abdulbasit_abdulsamad_mojawwad/mp3"
+        )
+        val intent = Intent(this, QuranService::class.java).apply {
+            putExtra("URL", radioUrl)
+            putExtra("ACTION", "PLAY")
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+        else startService(intent)
+    }
+
+    private fun fetchPrayerTimes() {
+        val city = prefs.getString("city", "Jerash") ?: "Jerash"
+        thread {
             try {
-                val vlc = LibVLC(this, arrayListOf("--rtsp-tcp", "--network-caching=700", "--clock-jitter=0"))
-                val player = MediaPlayer(vlc)
-                val video = VLCVideoLayout(this)
-                val tile = tiles[index]
-                tile.addView(video, 0, FrameLayout.LayoutParams(-1, -1))
-                player.attachViews(video, null, false, false)
-                val media = Media(vlc, android.net.Uri.parse(camera.url))
-                media.setHWDecoderEnabled(true, false)
-                media.addOption(":rtsp-tcp")
-                media.addOption(":network-caching=700")
-                player.media = media
-                media.release()
-                player.play()
-                streams.add(CameraStream(vlc, player, index))
-            } catch (_: Exception) {
-                statusView.text = "تعذر بدء بث إحدى الكاميرات — راجع رابط RTSP"
-            }
-        }
-        val count = streams.size
-        statusView.text = if (count == 0) "جاهز — أضف روابط RTSP من الإعدادات" else "عدد الكاميرات المضافة: $count  •  إعادة اتصال تلقائية"
-    }
-
-    private fun stopStreams() {
-        streams.forEach {
-            try { it.player.stop(); it.player.detachViews(); it.player.release(); it.vlc.release() } catch (_: Exception) {}
-        }
-        streams.clear()
-        if (::mainTile.isInitialized) {
-            (listOf(mainTile) + sideTiles).forEach { tile ->
-                for (i in tile.childCount - 1 downTo 0) {
-                    if (tile.getChildAt(i) is VLCVideoLayout) tile.removeViewAt(i)
+                val res = URL("https://api.aladhan.com/v1/timingsByCity?city=$city&country=Jordan&method=4").readText()
+                val timings = JSONObject(res).getJSONObject("data").getJSONObject("timings")
+                prayerTimes["الفجر"] = timings.getString("Fajr").take(5)
+                prayerTimes["الظهر"] = timings.getString("Dhuhr").take(5)
+                prayerTimes["العصر"] = timings.getString("Asr").take(5)
+                prayerTimes["المغرب"] = timings.getString("Maghrib").take(5)
+                prayerTimes["العشاء"] = timings.getString("Isha").take(5)
+                runOnUiThread {
+                    tvPrayerBar.text =
+                        "الفجر ${prayerTimes["الفجر"]}  |  الظهر ${prayerTimes["الظهر"]}  |  العصر ${prayerTimes["العصر"]}  |  المغرب ${prayerTimes["المغرب"]}  |  العشاء ${prayerTimes["العشاء"]}"
                 }
-            }
+            } catch (_: Exception) {}
         }
     }
 
-    private fun showSettings() {
-        val choices = arrayOf("اسم المنشأة", "الكاميرا الرئيسية", "الكاميرا 2", "الكاميرا 3", "الكاميرا 4", "الكاميرا 5", "إعادة تحميل البث")
-        AlertDialog.Builder(this).setTitle("إعدادات النظام").setItems(choices) { _, which ->
-            when (which) {
-                0 -> editFacility()
-                1 -> editCamera(0)
-                in 2..5 -> editCamera(which - 1)
-                6 -> startStreams()
+    private fun startClockLoop() {
+        val fmt = SimpleDateFormat("hh:mm a - yyyy/MM/dd", Locale("ar"))
+        val hmFmt = SimpleDateFormat("HH:mm", Locale.US)
+        val runnable = object : Runnable {
+            override fun run() {
+                val now = Date()
+                tvDateTime.text = fmt.format(now)
+                val curHm = hmFmt.format(now)
+                updateCountdownAndAdhan(curHm)
+                handler.postDelayed(this, 10000)
             }
-        }.setNegativeButton("إغلاق", null).show()
-    }
-
-    private fun editFacility() {
-        val field = EditText(this).apply { setText(facilityName); hint = "اسم المنشأة" }
-        AlertDialog.Builder(this).setTitle("اسم المنشأة").setView(field)
-            .setPositiveButton("حفظ") { _, _ ->
-                facilityName = field.text.toString().trim().ifBlank { "مركز المراقبة" }
-                facilityView.text = facilityName
-                saveSettings()
-            }.setNegativeButton("إلغاء", null).show()
-    }
-
-    private fun editCamera(index: Int) {
-        val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
-        val name = EditText(this).apply { hint = "اسم الكاميرا"; setText(cameras[index].name) }
-        val url = EditText(this).apply {
-            hint = "rtsp://user:password@192.168.1.10:554/stream"
-            setText(cameras[index].url)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
         }
-        form.addView(name)
-        form.addView(url)
-        AlertDialog.Builder(this).setTitle("إعداد الكاميرا ${index + 1}").setView(form)
-            .setPositiveButton("حفظ") { _, _ ->
-                cameras[index] = CameraConfig(name.text.toString().trim().ifBlank { "كاميرا ${index + 1}" }, url.text.toString().trim())
-                saveSettings()
-                refreshLabels()
-                startStreams()
-            }
-            .setNeutralButton("حذف الرابط") { _, _ ->
-                cameras[index] = CameraConfig("كاميرا ${index + 1}", "")
-                saveSettings()
-                refreshLabels()
-                startStreams()
-            }.setNegativeButton("إلغاء", null).show()
+        handler.post(runnable)
     }
 
+    private fun updateCountdownAndAdhan(curHm: String) {
+        if (prayerTimes.isEmpty()) return
+        val curMin = toMinutes(curHm)
+        var nextName = ""
+        var nextDiff = Int.MAX_VALUE
+
+        for ((name, time) in prayerTimes) {
+            if (curHm == time && lastAdhanKey != "$name-$curHm") {
+                lastAdhanKey = "$name-$curHm"
+                showAdhanBanner(name)
+            }
+            val diff = toMinutes(time) - curMin
+            if (diff in 1 until nextDiff) {
+                nextDiff = diff
+                nextName = name
+            }
+        }
+        tvNextPrayerBadge.text = if (nextName.isNotEmpty()) {
+            "باقي لـ$nextName: ${nextDiff / 60}س ${nextDiff % 60}د"
+        } else {
+            "الصلاة القادمة: الفجر"
+        }
+    }
+
+    private fun showAdhanBanner(name: String) {
+        tvAdhanBanner.text = "حان الآن موعد أذان $name"
+        tvAdhanBanner.visibility = View.VISIBLE
+        handler.postDelayed({ tvAdhanBanner.visibility = View.GONE }, 180000)
+    }
+
+    private fun toMinutes(hm: String): Int {
+        val parts = hm.split(":")
+        return parts[0].toInt() * 60 + parts[1].toInt()
+    }
+
+    // الإعدادات المخفية بالريموت (اكتب 2580)
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_MENU) { showSettings(); return true }
+        if (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) {
+            pinBuffer.append(keyCode - KeyEvent.KEYCODE_0)
+            if (pinBuffer.length > 4) pinBuffer.deleteCharAt(0)
+            val savedPin = prefs.getString("pin", "2580") ?: "2580"
+            if (pinBuffer.toString() == savedPin) {
+                pinBuffer.clear()
+                showSettingsDialog()
+                return true
+            }
+        }
         return super.onKeyDown(keyCode, event)
     }
 
-    override fun onResume() { super.onResume(); hideSystemUi() }
+    private fun showSettingsDialog() {
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(40, 20, 40, 10)
+        }
+        fun field(hint: String, key: String, def: String, secret: Boolean = false): EditText {
+            return EditText(this).apply {
+                this.hint = hint
+                setText(prefs.getString(key, def))
+                if (secret) inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                layout.addView(this)
+            }
+        }
+
+        val etIp = field("DVR IP (مثال 192.168.1.50)", "ip", "192.168.1.50")
+        val etPort = field("RTSP Port (554)", "port", "554")
+        val etUser = field("Username (admin)", "user", "admin")
+        val etPass = field("Password", "pass", "123456", true)
+        val etAudio = field("رابط إذاعة القرآن أو الصوت", "audio_url", "http://backup.qurango.net/radio/abdulbasit_abdulsamad_mojawwad/mp3")
+        val etPin = field("الرقم السري للإعدادات", "pin", "2580")
+
+        AlertDialog.Builder(this)
+            .setTitle("إعدادات مشغل شعشاعة")
+            .setView(layout)
+            .setPositiveButton("حفظ وتشغيل") { _, _ ->
+                prefs.edit()
+                    .putString("ip", etIp.text.toString().trim())
+                    .putString("port", etPort.text.toString().trim())
+                    .putString("user", etUser.text.toString().trim())
+                    .putString("pass", etPass.text.toString().trim())
+                    .putString("audio_url", etAudio.text.toString().trim())
+                    .putString("pin", etPin.text.toString().trim())
+                    .apply()
+                Toast.makeText(this, "تم الحفظ، جاري إعادة الاتصال...", Toast.LENGTH_SHORT).show()
+                startCameras()
+                startQuranService()
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
     override fun onDestroy() {
-        handler.removeCallbacks(clockTask)
-        handler.removeCallbacks(watchdogTask)
-        stopStreams()
+        handler.removeCallbacksAndMessages(null)
+        releaseCameras()
         super.onDestroy()
     }
 }
