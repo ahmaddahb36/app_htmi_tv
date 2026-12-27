@@ -29,6 +29,7 @@ android {
 }
 
 dependencies {
+    implementation("org.videolan.android:libvlc-all:3.6.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("org.videolan.android:libvlc-all:3.6.0")
