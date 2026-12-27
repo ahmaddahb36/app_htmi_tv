@@ -137,7 +137,8 @@ class MainActivity : AppCompatActivity() {
         val side = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val tiles = (1..4).map { createTile(it) }
+        sideTiles = (1..4).map { createTile(it) }
+        val tiles = sideTiles
         row1.addView(tiles[0], LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(6)) })
         row1.addView(tiles[1], LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(6)) })
         row2.addView(tiles[2], LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(dp(3), dp(6), dp(3), dp(3)) })
