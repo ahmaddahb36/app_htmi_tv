@@ -54,6 +54,10 @@ class MainActivity : AppCompatActivity() {
         tvPortBadge = findViewById(R.id.tvPortBadge)
         tvDvrStatus = findViewById(R.id.tvDvrStatus)
         tvAdhanBanner = findViewById(R.id.tvAdhanBanner)
+        findViewById<TextView>(R.id.btnSettings).setOnClickListener {
+    showSettingsDialog()
+}
+
 
         startCameras()
         startQuranService()
