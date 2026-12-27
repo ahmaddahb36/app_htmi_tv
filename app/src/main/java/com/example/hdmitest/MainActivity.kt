@@ -1,9 +1,11 @@
 package com.example.hdmitest
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
-import android.widget.ScrollView
+import android.view.Gravity
+import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 
@@ -12,64 +14,55 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val log = StringBuilder()
-
-        // 1. محاولة فتح مسارات الإعدادات الشائعة بالترتيب
-        val intentsToTry = listOf(
-            "com.android.tv.settings" to "com.android.tv.settings.MainSettings",
-            "com.android.settings" to "com.android.settings.Settings",
-            "com.android.settings" to "com.android.settings.DevelopmentSettings",
-            "ACTION_DEV" to Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS,
-            "ACTION_APPS" to Settings.ACTION_APPLICATION_SETTINGS
-        )
-
-        var opened = false
-        for ((first, second) in intentsToTry) {
-            try {
-                val intent = if (first.startsWith("ACTION_")) {
-                    Intent(second)
-                } else {
-                    Intent().setClassName(first, second)
-                }
-                startActivity(intent)
-                opened = true
-                log.append("✅ تم فتح: $first -> $second\n")
-                break
-            } catch (e: Exception) {
-                log.append("❌ فشل: $first ($second)\n")
-            }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(0xFF111111.toInt())
+            setPadding(64, 64, 64, 64)
         }
 
-        // 2. إذا فشلت كلها، نطبع قائمة بكل حزم الإعدادات/النظام المثبتة
-        if (!opened) {
-            log.append("\n--- حزم الإعدادات والنظام الموجودة على الشاشة ---\n")
-            val apps = packageManager.getInstalledApplications(0)
-                .map { it.packageName }
-                .filter {
-                    it.contains("setting", true) ||
-                    it.contains("droidlogic", true) ||
-                    it.contains("tvinput", true) ||
-                    it.contains("factory", true)
-                }
-                .sorted()
-
-            if (apps.isEmpty()) {
-                log.append("لم يتم العثور على حزم إعدادات.")
-            } else {
-                apps.forEach { log.append("• $it\n") }
-            }
-        }
-
-        // عرض النتيجة مباشرة على الشاشة
-        val scroll = ScrollView(this)
-        val tv = TextView(this).apply {
-            text = log.toString()
+        val status = TextView(this).apply {
+            text = "اضغط تشغيل، ثم حوّل بالريموت إلى HDMI 1"
             setTextColor(0xFF00FF66.toInt())
-            setBackgroundColor(0xFF000000.toInt())
-            textSize = 14f
-            setPadding(32, 32, 32, 32)
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 48)
         }
-        scroll.addView(tv)
-        setContentView(scroll)
+
+        val btnStart = Button(this).apply {
+            text = "▶ تشغيل القرآن بالخلفية"
+            textSize = 18f
+            setOnClickListener {
+                val intent = Intent(this@MainActivity, QuranService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(intent)
+                } else {
+                    startService(intent)
+                }
+                status.text = "✅ شغال بالخلفية الآن — حوّل إلى HDMI 1 بالريموت"
+            }
+        }
+
+        val btnStop = Button(this).apply {
+            text = "⏹ إيقاف"
+            textSize = 18f
+            setOnClickListener {
+                stopService(Intent(this@MainActivity, QuranService::class.java))
+                status.text = "تم إيقاف التشغيل"
+            }
+        }
+
+        val btnParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            setMargins(0, 16, 0, 16)
+        }
+
+        layout.addView(status)
+        layout.addView(btnStart, btnParams)
+        layout.addView(btnStop, btnParams)
+
+        setContentView(layout)
     }
 }
