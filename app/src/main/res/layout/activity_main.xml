@@ -8,6 +8,13 @@
     android:layoutDirection="rtl"
     android:padding="8dp">
 
+    <!-- WebView مخفي لتشغيل روابط يوتيوب في الخلفية -->
+    <WebView
+        android:id="@+id/ytWebView"
+        android:layout_width="1dp"
+        android:layout_height="1dp"
+        android:visibility="invisible" />
+
     <!-- الشريط العلوي الزجاجي -->
     <LinearLayout
         android:layout_width="match_parent"
@@ -15,11 +22,12 @@
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:background="@drawable/bg_glass_bar"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
         android:layout_marginBottom="8dp">
 
         <ImageView
+            android:id="@+id/ivLogo"
             android:layout_width="38dp"
             android:layout_height="38dp"
             android:src="@drawable/logo_sha"
@@ -52,39 +60,25 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:gravity="center"
-            android:text="03:45 م - 2026/12/28"
+            android:text="03:45 PM - 2026/12/28"
             android:textColor="#FFFFFF"
             android:textSize="15sp"
-            android:textStyle="bold" />
+            android:textStyle="bold"
+            android:fontFamily="sans-serif-medium" />
 
         <TextView
             android:id="@+id/tvNextPrayerBadge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_glass_gold"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
             android:paddingTop="5dp"
             android:paddingBottom="5dp"
-            android:text="باقي للأذان: -- د"
+            android:text="باقي للأذان: --"
             android:textColor="#FFE082"
             android:textSize="12sp"
             android:textStyle="bold"
-            android:layout_marginEnd="8dp" />
-
-        <TextView
-            android:id="@+id/tvPortBadge"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_glass_pill"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:paddingTop="5dp"
-            android:paddingBottom="5dp"
-            android:text="RTSP: 554"
-            android:textColor="#CBD5E1"
-            android:textSize="11sp"
-            android:fontFamily="monospace"
             android:layout_marginEnd="8dp" />
 
         <!-- زر الإعدادات المؤقت للتجربة من الهاتف -->
@@ -122,20 +116,20 @@
 
             <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@drawable/bg_glass_card" android:padding="2dp" android:layout_marginBottom="6dp">
                 <org.videolan.libvlc.util.VLCVideoLayout android:id="@+id/cam2" android:layout_width="match_parent" android:layout_height="match_parent" />
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:background="#88080C12" android:padding="5dp" android:text="كاميرا 2 - الواجهة الخارجية" android:textColor="#F1F5F9" android:textSize="10sp" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|start" android:layout_margin="5dp" android:background="@drawable/bg_glass_pill" android:paddingStart="7dp" android:paddingEnd="7dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:text="● مباشر" android:textColor="#4ADE80" android:textSize="9sp" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|start" android:layout_margin="6dp" android:background="@drawable/bg_glass_pill" android:paddingStart="9dp" android:paddingEnd="9dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:text="2" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" />
+                <TextView android:id="@+id/liveDot2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|start" android:layout_margin="6dp" android:background="@drawable/bg_glass_pill" android:paddingStart="7dp" android:paddingEnd="7dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:text="● LIVE" android:textColor="#4ADE80" android:textSize="9sp" android:textStyle="bold" />
             </FrameLayout>
 
             <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@drawable/bg_glass_card" android:padding="2dp" android:layout_marginBottom="6dp">
                 <org.videolan.libvlc.util.VLCVideoLayout android:id="@+id/cam3" android:layout_width="match_parent" android:layout_height="match_parent" />
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:background="#88080C12" android:padding="5dp" android:text="كاميرا 3 - قسم الصيانة" android:textColor="#F1F5F9" android:textSize="10sp" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|start" android:layout_margin="5dp" android:background="@drawable/bg_glass_pill" android:paddingStart="7dp" android:paddingEnd="7dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:text="● مباشر" android:textColor="#4ADE80" android:textSize="9sp" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|start" android:layout_margin="6dp" android:background="@drawable/bg_glass_pill" android:paddingStart="9dp" android:paddingEnd="9dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:text="3" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" />
+                <TextView android:id="@+id/liveDot3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|start" android:layout_margin="6dp" android:background="@drawable/bg_glass_pill" android:paddingStart="7dp" android:paddingEnd="7dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:text="● LIVE" android:textColor="#4ADE80" android:textSize="9sp" android:textStyle="bold" />
             </FrameLayout>
 
             <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@drawable/bg_glass_card" android:padding="2dp">
                 <org.videolan.libvlc.util.VLCVideoLayout android:id="@+id/cam4" android:layout_width="match_parent" android:layout_height="match_parent" />
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:background="#88080C12" android:padding="5dp" android:text="كاميرا 4 - المخزن" android:textColor="#F1F5F9" android:textSize="10sp" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|start" android:layout_margin="5dp" android:background="@drawable/bg_glass_pill" android:paddingStart="7dp" android:paddingEnd="7dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:text="● مباشر" android:textColor="#4ADE80" android:textSize="9sp" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|start" android:layout_margin="6dp" android:background="@drawable/bg_glass_pill" android:paddingStart="9dp" android:paddingEnd="9dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:text="4" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" />
+                <TextView android:id="@+id/liveDot4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|start" android:layout_margin="6dp" android:background="@drawable/bg_glass_pill" android:paddingStart="7dp" android:paddingEnd="7dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:text="● LIVE" android:textColor="#4ADE80" android:textSize="9sp" android:textStyle="bold" />
             </FrameLayout>
         </LinearLayout>
 
@@ -149,18 +143,18 @@
             android:layout_marginStart="2dp"
             android:layout_marginEnd="2dp">
             <org.videolan.libvlc.util.VLCVideoLayout android:id="@+id/cam1" android:layout_width="match_parent" android:layout_height="match_parent" />
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:background="#88080C12" android:padding="7dp" android:text="كاميرا 1 - الساحة الرئيسية" android:textColor="#FFFFFF" android:textSize="13sp" android:textStyle="bold" />
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|start" android:layout_margin="8dp" android:background="@drawable/bg_glass_pill" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="3dp" android:paddingBottom="3dp" android:text="● مباشر" android:textColor="#4ADE80" android:textSize="11sp" android:textStyle="bold" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|start" android:layout_margin="8dp" android:background="@drawable/bg_glass_pill" android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="3dp" android:paddingBottom="3dp" android:text="1" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" />
+            <TextView android:id="@+id/liveDot1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|start" android:layout_margin="8dp" android:background="@drawable/bg_glass_pill" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="3dp" android:paddingBottom="3dp" android:text="● LIVE" android:textColor="#4ADE80" android:textSize="11sp" android:textStyle="bold" />
             <TextView
                 android:id="@+id/tvAdhanBanner"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center"
                 android:background="@drawable/bg_glass_bar"
-                android:padding="22dp"
+                android:padding="24dp"
                 android:text="حان الآن موعد الأذان"
                 android:textColor="#FFE082"
-                android:textSize="22sp"
+                android:textSize="24sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
         </FrameLayout>
@@ -175,20 +169,20 @@
 
             <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@drawable/bg_glass_card" android:padding="2dp" android:layout_marginBottom="6dp">
                 <org.videolan.libvlc.util.VLCVideoLayout android:id="@+id/cam5" android:layout_width="match_parent" android:layout_height="match_parent" />
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:background="#88080C12" android:padding="5dp" android:text="كاميرا 5 - المدخل الجانبي" android:textColor="#F1F5F9" android:textSize="10sp" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|start" android:layout_margin="5dp" android:background="@drawable/bg_glass_pill" android:paddingStart="7dp" android:paddingEnd="7dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:text="● مباشر" android:textColor="#4ADE80" android:textSize="9sp" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|start" android:layout_margin="6dp" android:background="@drawable/bg_glass_pill" android:paddingStart="9dp" android:paddingEnd="9dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:text="5" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" />
+                <TextView android:id="@+id/liveDot5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|start" android:layout_margin="6dp" android:background="@drawable/bg_glass_pill" android:paddingStart="7dp" android:paddingEnd="7dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:text="● LIVE" android:textColor="#4ADE80" android:textSize="9sp" android:textStyle="bold" />
             </FrameLayout>
 
             <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@drawable/bg_glass_card" android:padding="2dp" android:layout_marginBottom="6dp">
                 <org.videolan.libvlc.util.VLCVideoLayout android:id="@+id/cam6" android:layout_width="match_parent" android:layout_height="match_parent" />
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:background="#88080C12" android:padding="5dp" android:text="كاميرا 6 - مكتب الاستقبال" android:textColor="#F1F5F9" android:textSize="10sp" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|start" android:layout_margin="5dp" android:background="@drawable/bg_glass_pill" android:paddingStart="7dp" android:paddingEnd="7dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:text="● مباشر" android:textColor="#4ADE80" android:textSize="9sp" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|start" android:layout_margin="6dp" android:background="@drawable/bg_glass_pill" android:paddingStart="9dp" android:paddingEnd="9dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:text="6" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" />
+                <TextView android:id="@+id/liveDot6" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|start" android:layout_margin="6dp" android:background="@drawable/bg_glass_pill" android:paddingStart="7dp" android:paddingEnd="7dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:text="● LIVE" android:textColor="#4ADE80" android:textSize="9sp" android:textStyle="bold" />
             </FrameLayout>
 
             <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@drawable/bg_glass_card" android:padding="2dp">
                 <org.videolan.libvlc.util.VLCVideoLayout android:id="@+id/cam7" android:layout_width="match_parent" android:layout_height="match_parent" />
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:background="#88080C12" android:padding="5dp" android:text="كاميرا 7 - موقف السيارات" android:textColor="#F1F5F9" android:textSize="10sp" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|start" android:layout_margin="5dp" android:background="@drawable/bg_glass_pill" android:paddingStart="7dp" android:paddingEnd="7dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:text="● مباشر" android:textColor="#4ADE80" android:textSize="9sp" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|start" android:layout_margin="6dp" android:background="@drawable/bg_glass_pill" android:paddingStart="9dp" android:paddingEnd="9dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:text="7" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" />
+                <TextView android:id="@+id/liveDot7" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|start" android:layout_margin="6dp" android:background="@drawable/bg_glass_pill" android:paddingStart="7dp" android:paddingEnd="7dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:text="● LIVE" android:textColor="#4ADE80" android:textSize="9sp" android:textStyle="bold" />
             </FrameLayout>
         </LinearLayout>
     </LinearLayout>
@@ -199,8 +193,8 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:background="@drawable/bg_glass_bar"
-        android:paddingTop="6dp"
-        android:paddingBottom="6dp"
+        android:paddingTop="7dp"
+        android:paddingBottom="7dp"
         android:paddingStart="14dp"
         android:paddingEnd="14dp"
         android:layout_marginTop="8dp">
@@ -214,7 +208,7 @@
             android:textColor="#FFFFFF"
             android:textSize="12sp"
             android:textStyle="bold"
-            android:layout_marginBottom="4dp" />
+            android:layout_marginBottom="5dp" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -222,27 +216,40 @@
             android:orientation="horizontal"
             android:gravity="center_vertical">
 
+            <!-- مؤشر الصوت المتحرك (Equalizer) -->
+            <LinearLayout
+                android:id="@+id/eqContainer"
+                android:layout_width="wrap_content"
+                android:layout_height="18dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginEnd="8dp">
+                <View android:id="@+id/eqBar1" android:layout_width="3dp" android:layout_height="16dp" android:background="#4ADE80" android:layout_marginEnd="2dp" />
+                <View android:id="@+id/eqBar2" android:layout_width="3dp" android:layout_height="16dp" android:background="#22C55E" android:layout_marginEnd="2dp" />
+                <View android:id="@+id/eqBar3" android:layout_width="3dp" android:layout_height="16dp" android:background="#FFE082" android:layout_marginEnd="2dp" />
+                <View android:id="@+id/eqBar4" android:layout_width="3dp" android:layout_height="16dp" android:background="#22C55E" android:layout_marginEnd="2dp" />
+                <View android:id="@+id/eqBar5" android:layout_width="3dp" android:layout_height="16dp" android:background="#4ADE80" />
+            </LinearLayout>
+
             <TextView
                 android:id="@+id/tvAudioStatus"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="▶ إذاعة القرآن الكريم - بث مباشر"
+                android:text="إذاعة القرآن الكريم - بث مباشر"
                 android:textColor="#4ADE80"
-                android:textSize="11sp" />
+                android:textSize="11sp"
+                android:textStyle="bold" />
 
+            <!-- توقيع المطور -->
             <TextView
-                android:id="@+id/tvDvrStatus"
+                android:id="@+id/tvCredit"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_glass_pill"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:paddingTop="3dp"
-                android:paddingBottom="3dp"
-                android:text="● DVR (Hikvision)"
-                android:textColor="#4ADE80"
-                android:textSize="10sp" />
+                android:text="تم تطويره بواسطة A7_GD (Ahmad Abu Aldahab)"
+                android:textColor="#B0B9C6"
+                android:textSize="10sp"
+                android:letterSpacing="0.02" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>
