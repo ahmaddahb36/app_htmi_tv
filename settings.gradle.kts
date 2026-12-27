@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "HdmiTest"
+rootProject.name = "HA-Auto-CCTV"
 include(":app")
