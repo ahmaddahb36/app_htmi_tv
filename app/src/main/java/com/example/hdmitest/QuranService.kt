@@ -1,4 +1,4 @@
-package com.example.hdmitest
+package com.example.camsview
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -168,7 +168,7 @@ class QuranService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        const val ACTION_SURAH_CHANGED = "com.example.hdmitest.SURAH_CHANGED"
+        const val ACTION_SURAH_CHANGED = "com.example.camsview.SURAH_CHANGED"
 
         val SURAHS = arrayOf(
             "الفاتحة", "البقرة", "آل عمران", "النساء", "المائدة", "الأنعام", "الأعراف", "الأنفال", "التوبة", "يونس",
