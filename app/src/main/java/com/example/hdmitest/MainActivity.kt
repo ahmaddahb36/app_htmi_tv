@@ -460,6 +460,15 @@ class MainActivity : AppCompatActivity() {
                 nextName = name
             }
         }
+
+        if (nextName.isEmpty()) {
+            val fajrTime = prayerTimes["الفجر"]
+            if (fajrTime != null) {
+                nextName = "الفجر"
+                nextDiff = (24 * 60 - curMin) + toMinutes(fajrTime)
+            }
+        }
+
         tvNextPrayerBadge.text = if (nextName.isNotEmpty()) {
             "باقي لـ$nextName: ${nextDiff / 60}h ${nextDiff % 60}m"
         } else {
