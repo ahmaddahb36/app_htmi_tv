@@ -11,13 +11,16 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
+import java.util.Locale
 
 class QuranService : Service() {
 
     private var mediaPlayer: MediaPlayer? = null
     private val channelId = "quran_bg_channel"
     private val tag = "QURAN_BG"
-    private val defaultUrl = "http://backup.qurango.net/radio/abdulbasit_abdulsamad_mojawwad/mp3"
+
+    private var isPlaylistMode = false
+    private var currentSurahIndex = 0 // 0 = الفاتحة ... 113 = الناس
 
     override fun onCreate() {
         super.onCreate()
@@ -26,16 +29,46 @@ class QuranService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.getStringExtra("ACTION") ?: "PLAY"
-        if (action == "STOP") {
-            stopPlayer()
-            stopSelf()
-            return START_NOT_STICKY
-        }
 
-        val streamUrl = intent?.getStringExtra("URL").takeIf { !it.isNullOrBlank() } ?: defaultUrl
-        startForeground(1, buildNotification("جاري تشغيل إذاعة القرآن الكريم..."))
-        startStream(streamUrl)
-        return START_STICKY
+        when (action) {
+            "STOP" -> {
+                isPlaylistMode = false
+                stopPlayer()
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            "PLAY_MAHER" -> {
+                isPlaylistMode = true
+                currentSurahIndex = (intent?.getIntExtra("SURAH_INDEX", 0) ?: 0)
+                    .coerceIn(0, SURAHS.lastIndex)
+                playCurrentSurah()
+                return START_STICKY
+            }
+            else -> {
+                isPlaylistMode = false
+                val streamUrl = intent?.getStringExtra("URL")
+                    ?: "http://backup.qurango.net/radio/abdulbasit_abdulsamad_mojawwad/mp3"
+                startForeground(1, buildNotification("إذاعة القرآن الكريم - بث مباشر"))
+                startStream(streamUrl)
+                return START_STICKY
+            }
+        }
+    }
+
+    private fun playCurrentSurah() {
+        val number = String.format(Locale.US, "%03d", currentSurahIndex + 1)
+        val url = "http://server12.mp3quran.net/maher/$number.mp3"
+        val title = "سورة ${SURAHS[currentSurahIndex]} - ماهر المعيقلي"
+
+        startForeground(1, buildNotification(title))
+        startStream(url)
+
+        // إرسال اسم السورة الحالية للشاشة الرئيسية
+        sendBroadcast(Intent(ACTION_SURAH_CHANGED).apply {
+            setPackage(packageName)
+            putExtra("TITLE", title)
+            putExtra("SURAH_INDEX", currentSurahIndex)
+        })
     }
 
     private fun startStream(streamUrl: String) {
@@ -52,10 +85,20 @@ class QuranService : Service() {
                 setDataSource(streamUrl)
                 setOnPreparedListener {
                     it.start()
-                    Log.d(tag, "Stream started")
+                    Log.d(tag, "Started: $streamUrl")
+                }
+                setOnCompletionListener {
+                    if (isPlaylistMode) {
+                        currentSurahIndex = (currentSurahIndex + 1) % SURAHS.size
+                        playCurrentSurah()
+                    }
                 }
                 setOnErrorListener { _, what, extra ->
                     Log.e(tag, "MediaPlayer error: what=$what extra=$extra")
+                    if (isPlaylistMode) {
+                        currentSurahIndex = (currentSurahIndex + 1) % SURAHS.size
+                        playCurrentSurah()
+                    }
                     true
                 }
                 prepareAsync()
@@ -106,4 +149,23 @@ class QuranService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        const val ACTION_SURAH_CHANGED = "com.example.hdmitest.SURAH_CHANGED"
+
+        val SURAHS = arrayOf(
+            "الفاتحة", "البقرة", "آل عمران", "النساء", "المائدة", "الأنعام", "الأعراف", "الأنفال", "التوبة", "يونس",
+            "هود", "يوسف", "الرعد", "إبراهيم", "الحجر", "النحل", "الإسراء", "الكهف", "مريم", "طه",
+            "الأنبياء", "الحج", "المؤمنون", "النور", "الفرقان", "الشعراء", "النمل", "القصص", "العنكبوت", "الروم",
+            "لقمان", "السجدة", "الأحزاب", "سبأ", "فاطر", "يس", "الصافات", "ص", "الزمر", "غافر",
+            "فصلت", "الشورى", "الزخرف", "الدخان", "الجاثية", "الأحقاف", "محمد", "الفتح", "الحجرات", "ق",
+            "الذاريات", "الطور", "النجم", "القمر", "الرحمن", "الواقعة", "الحديد", "المجادلة", "الحشر", "الممتحنة",
+            "الصف", "الجمعة", "المنافقون", "التغابن", "الطلاق", "التحريم", "الملك", "القلم", "الحاقة", "المعارج",
+            "نوح", "الجن", "المزمل", "المدثر", "القيامة", "الإنسان", "المرسلات", "النبأ", "النازعات", "عبس",
+            "التكوير", "الانفطار", "المطففين", "الانشقاق", "البروج", "الطارق", "الأعلى", "الغاشية", "الفجر", "البلد",
+            "الشمس", "الليل", "الضحى", "الشرح", "التين", "العلق", "القدر", "البينة", "الزلزلة", "العاديات",
+            "القارعة", "التكاثر", "العصر", "الهمزة", "الفيل", "قريش", "الماعون", "الكوثر", "الكافرون", "النصر",
+            "المسد", "الإخلاص", "الفلق", "الناس"
+        )
+    }
 }
