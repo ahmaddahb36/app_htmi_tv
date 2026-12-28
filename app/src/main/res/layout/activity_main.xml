@@ -47,17 +47,49 @@
                 android:textSize="10sp" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/tvDateTime"
+        <!-- اليوم + الوقت + التاريخ (مفصولة وبدون فواصل لتثبيت الاتجاه) -->
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:orientation="horizontal"
             android:gravity="center"
-            android:text="الإثنين  |  03:45 PM - 2026/12/28"
-            android:textColor="#FFFFFF"
-            android:textSize="15sp"
-            android:textStyle="bold"
-            android:fontFamily="sans-serif-medium" />
+            android:layoutDirection="rtl">
+
+            <TextView
+                android:id="@+id/tvDay"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="الاثنين"
+                android:textColor="#FFE082"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:layout_marginEnd="12dp" />
+
+            <TextView
+                android:id="@+id/tvTime"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layoutDirection="ltr"
+                android:textDirection="ltr"
+                android:text="03:45 PM"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:fontFamily="sans-serif-medium"
+                android:layout_marginEnd="12dp" />
+
+            <TextView
+                android:id="@+id/tvDate"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layoutDirection="ltr"
+                android:textDirection="ltr"
+                android:text="2026/12/28"
+                android:textColor="#CBD5E1"
+                android:textSize="14sp"
+                android:fontFamily="sans-serif-medium" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvNextPrayerBadge"
@@ -333,7 +365,6 @@
             android:orientation="horizontal"
             android:gravity="center_vertical">
 
-            <!-- يمين: زر التشغيل + الإيكولايزر + اسم الإذاعة/السورة -->
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -379,7 +410,6 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- الوسط: الأذكار المتغيرة بسلاسة -->
             <FrameLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -405,7 +435,6 @@
                     android:textStyle="bold" />
             </FrameLayout>
 
-            <!-- يسار: توقيع المطور -->
             <TextView
                 android:id="@+id/tvCredit"
                 android:layout_width="wrap_content"
