@@ -3,10 +3,11 @@ package com.example.hdmitest
 import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
 import android.animation.ValueAnimator
-import android.annotation.SuppressLint
 import android.app.AlertDialog
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -16,9 +17,7 @@ import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
-import android.webkit.WebChromeClient
-import android.webkit.WebView
-import android.webkit.WebViewClient
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -51,10 +50,18 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvNextPrayerBadge: TextView
     private lateinit var tvAudioStatus: TextView
     private lateinit var tvAdhanBanner: TextView
-    private lateinit var ytWebView: WebView
 
     private val defaultQuranUrl = "http://backup.qurango.net/radio/abdulbasit_abdulsamad_mojawwad/mp3"
     private val prefs by lazy { getSharedPreferences("sha_tv_prefs", Context.MODE_PRIVATE) }
+
+    private val surahReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val title = intent?.getStringExtra("TITLE") ?: return
+            val index = intent.getIntExtra("SURAH_INDEX", 0)
+            tvAudioStatus.text = title
+            prefs.edit().putInt("surah_index", index).apply()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,12 +72,16 @@ class MainActivity : AppCompatActivity() {
         tvNextPrayerBadge = findViewById(R.id.tvNextPrayerBadge)
         tvAudioStatus = findViewById(R.id.tvAudioStatus)
         tvAdhanBanner = findViewById(R.id.tvAdhanBanner)
-        ytWebView = findViewById(R.id.ytWebView)
-
-        setupYouTubeWebView()
 
         findViewById<TextView>(R.id.btnSettings).setOnClickListener {
             showSettingsDialog()
+        }
+
+        val filter = IntentFilter(QuranService.ACTION_SURAH_CHANGED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(surahReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(surahReceiver, filter)
         }
 
         startAnimations()
@@ -78,17 +89,6 @@ class MainActivity : AppCompatActivity() {
         applyAudioSource()
         fetchPrayerTimes()
         startClockLoop()
-    }
-
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun setupYouTubeWebView() {
-        ytWebView.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            mediaPlaybackRequiresUserGesture = false
-        }
-        ytWebView.webChromeClient = WebChromeClient()
-        ytWebView.webViewClient = WebViewClient()
     }
 
     private fun startAnimations() {
@@ -180,40 +180,33 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyAudioSource() {
-        val useQuran = prefs.getBoolean("use_quran_radio", true)
+        val mode = prefs.getString("audio_mode", "MAHER") ?: "MAHER"
         val customUrl = prefs.getString("custom_audio_url", "")?.trim() ?: ""
 
-        if (useQuran) {
-            ytWebView.loadUrl("about:blank")
-            startQuranService(defaultQuranUrl)
-            tvAudioStatus.text = "إذاعة القرآن الكريم - بث مباشر"
-        } else if (customUrl.isNotEmpty()) {
-            val ytId = extractYouTubeId(customUrl)
-            if (ytId != null) {
-                stopQuranService()
-                val embedHtml = """
-                    <html><body style="margin:0;padding:0;background:#000;">
-                    <iframe width="100%" height="100%" src="https://www.youtube.com/embed/$ytId?autoplay=1&playsinline=1"
-                    frameborder="0" allow="autoplay; encrypted-media"></iframe>
-                    </body></html>
-                """.trimIndent()
-                ytWebView.loadDataWithBaseURL("https://www.youtube.com", embedHtml, "text/html", "UTF-8", null)
-                tvAudioStatus.text = "YouTube - تشغيل في الخلفية"
-            } else {
-                ytWebView.loadUrl("about:blank")
+        when {
+            mode == "MAHER" -> {
+                val idx = prefs.getInt("surah_index", 0).coerceIn(0, QuranService.SURAHS.lastIndex)
+                val intent = Intent(this, QuranService::class.java).apply {
+                    putExtra("ACTION", "PLAY_MAHER")
+                    putExtra("SURAH_INDEX", idx)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+                else startService(intent)
+                tvAudioStatus.text = "سورة ${QuranService.SURAHS[idx]} - ماهر المعيقلي"
+            }
+            mode == "RADIO" -> {
+                startQuranService(defaultQuranUrl)
+                tvAudioStatus.text = "إذاعة القرآن الكريم - بث مباشر"
+            }
+            mode == "CUSTOM" && customUrl.isNotEmpty() -> {
                 startQuranService(customUrl)
                 tvAudioStatus.text = "بث صوتي مخصص"
             }
-        } else {
-            ytWebView.loadUrl("about:blank")
-            stopQuranService()
-            tvAudioStatus.text = "الصوت متوقف"
+            else -> {
+                stopQuranService()
+                tvAudioStatus.text = "الصوت متوقف"
+            }
         }
-    }
-
-    private fun extractYouTubeId(url: String): String? {
-        val regex = Regex("(?:youtube\\.com/(?:watch\\?v=|embed/|live/)|youtu\\.be/)([A-Za-z0-9_-]{11})")
-        return regex.find(url)?.groupValues?.get(1)
     }
 
     private fun startQuranService(url: String) {
@@ -349,26 +342,54 @@ class MainActivity : AppCompatActivity() {
             field("رابط الكاميرا $ch (اختياري - يترك فارغاً لاستخدام الـ IP أعلاه)", "cam_url_$ch", "")
         }
 
-        // خيار إذاعة القرآن الكريم (CheckBox) + رابط يوتيوب أو بث مخصص
-        val cbQuran = CheckBox(this).apply {
-            text = "تشغيل إذاعة القرآن الكريم"
-            isChecked = prefs.getBoolean("use_quran_radio", true)
+        // زر اختيار سورة من الـ 114 سورة بصوت ماهر المعيقلي
+        Button(this).apply {
+            val savedIdx = prefs.getInt("surah_index", 0).coerceIn(0, QuranService.SURAHS.lastIndex)
+            text = "اختيار سورة (ماهر المعيقلي): ${savedIdx + 1}. ${QuranService.SURAHS[savedIdx]}"
+            setOnClickListener {
+                val labels = QuranService.SURAHS.mapIndexed { i, name -> "${i + 1}. $name" }.toTypedArray()
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("اختر السورة - ماهر المعيقلي")
+                    .setItems(labels) { _, which ->
+                        prefs.edit()
+                            .putString("audio_mode", "MAHER")
+                            .putInt("surah_index", which)
+                            .apply()
+                        text = "اختيار سورة (ماهر المعيقلي): ${which + 1}. ${QuranService.SURAHS[which]}"
+                        applyAudioSource()
+                    }
+                    .show()
+            }
             layout.addView(this)
         }
-        val etCustomAudio = field("رابط YouTube أو بث MP3 بديل (يعمل عند إلغاء علامة القرآن)", "custom_audio_url", "")
+
+        // خيار إذاعة القرآن الكريم (CheckBox) + رابط صوت مباشر مخصص
+        val cbQuran = CheckBox(this).apply {
+            text = "تشغيل إذاعة القرآن الكريم (بدل السور)"
+            isChecked = prefs.getString("audio_mode", "MAHER") == "RADIO"
+            layout.addView(this)
+        }
+        val etCustomAudio = field("رابط بث MP3 / AAC / M3U8 بديل (يعمل عند إلغاء الإذاعة)", "custom_audio_url", "")
         val etPin = field("الرقم السري للإعدادات", "pin", "2580")
 
         AlertDialog.Builder(this)
             .setTitle("إعدادات مشغل شعشاعة")
             .setView(scroll)
             .setPositiveButton("حفظ وتشغيل") { _, _ ->
+                val customAudio = etCustomAudio.text.toString().trim()
+                val newMode = when {
+                    cbQuran.isChecked -> "RADIO"
+                    customAudio.isNotEmpty() -> "CUSTOM"
+                    else -> "MAHER"
+                }
+
                 val editor = prefs.edit()
                     .putString("ip", etIp.text.toString().trim())
                     .putString("port", etPort.text.toString().trim())
                     .putString("user", etUser.text.toString().trim())
                     .putString("pass", etPass.text.toString().trim())
-                    .putBoolean("use_quran_radio", cbQuran.isChecked)
-                    .putString("custom_audio_url", etCustomAudio.text.toString().trim())
+                    .putString("audio_mode", newMode)
+                    .putString("custom_audio_url", customAudio)
                     .putString("pin", etPin.text.toString().trim())
 
                 camFields.forEachIndexed { idx, et ->
@@ -387,7 +408,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         animators.forEach { it.cancel() }
-        ytWebView.destroy()
+        try { unregisterReceiver(surahReceiver) } catch (_: Exception) {}
         releaseCameras()
         super.onDestroy()
     }
