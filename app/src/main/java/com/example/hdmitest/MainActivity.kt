@@ -55,8 +55,23 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvNextPrayerBadge: TextView
     private lateinit var tvAudioStatus: TextView
     private lateinit var tvAdhanBanner: TextView
+    private lateinit var tvAzkar: TextView
     private lateinit var btnPlayPause: ImageView
     private val prayerViews = mutableMapOf<String, TextView>()
+
+    private val azkarList = listOf(
+        "سبحان الله وبحمده، سبحان الله العظيم",
+        "الحمد لله حمداً كثيراً طيباً مباركاً فيه",
+        "لا إله إلا الله وحده لا شريك له، له الملك وله الحمد",
+        "أستغفر الله العظيم وأتوب إليه",
+        "اللهم صلِّ وسلِّم على نبينا محمد",
+        "لا حول ولا قوة إلا بالله العلي العظيم",
+        "سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر",
+        "حسبي الله لا إله إلا هو عليه توكلت",
+        "اللهم إنك عفو تحب العفو فاعفُ عنا",
+        "ربنا آتنا في الدنيا حسنة وفي الآخرة حسنة وقنا عذاب النار"
+    )
+    private var azkarIndex = 0
 
     private val defaultQuranUrl = "http://backup.qurango.net/radio/abdulbasit_abdulsamad_mojawwad/mp3"
     private val prefs by lazy { getSharedPreferences("sha_tv_prefs", Context.MODE_PRIVATE) }
@@ -78,6 +93,7 @@ class MainActivity : AppCompatActivity() {
         tvNextPrayerBadge = findViewById(R.id.tvNextPrayerBadge)
         tvAudioStatus = findViewById(R.id.tvAudioStatus)
         tvAdhanBanner = findViewById(R.id.tvAdhanBanner)
+        tvAzkar = findViewById(R.id.tvAzkar)
         btnPlayPause = findViewById(R.id.btnPlayPause)
 
         prayerViews["الفجر"] = findViewById(R.id.prayerFajr)
@@ -102,10 +118,36 @@ class MainActivity : AppCompatActivity() {
         }
 
         startAnimations()
+        startAzkarLoop()
         startCameras()
         applyAudioSource()
         fetchPrayerTimes()
         startClockLoop()
+    }
+
+    private fun startAzkarLoop() {
+        tvAzkar.text = azkarList[azkarIndex]
+        val runnable = object : Runnable {
+            override fun run() {
+                azkarIndex = (azkarIndex + 1) % azkarList.size
+                tvAzkar.animate()
+                    .alpha(0f)
+                    .translationY(-8f)
+                    .setDuration(450)
+                    .withEndAction {
+                        tvAzkar.text = azkarList[azkarIndex]
+                        tvAzkar.translationY = 8f
+                        tvAzkar.animate()
+                            .alpha(1f)
+                            .translationY(0f)
+                            .setDuration(450)
+                            .start()
+                    }
+                    .start()
+                handler.postDelayed(this, 10000)
+            }
+        }
+        handler.postDelayed(runnable, 10000)
     }
 
     private fun toggleAudioPlayback() {
@@ -211,7 +253,6 @@ class MainActivity : AppCompatActivity() {
             val liveDot = findViewById<TextView>(liveDotIds[index])
             val ch = index + 1
 
-            // مسار Hikvision القياسي: الكاميرا 1 بث أساسي (101)، والبقية بث فرعي (X02) لتخفيف الحمل
             val defaultUrl = "rtsp://$encUser:$encPass@$ip:$port/Streaming/Channels/${if (ch == 1) "101" else "${ch}02"}"
             val savedUrl = prefs.getString("cam_url_$ch", "")?.trim()
             val finalUrl = if (!savedUrl.isNullOrEmpty()) savedUrl else defaultUrl
@@ -274,7 +315,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         reconnectRunnables[ch] = runnable
-        handler.postDelayed(runnable, 5000) // إعادة المحاولة كل 5 ثوانٍ
+        handler.postDelayed(runnable, 5000)
     }
 
     private fun cancelReconnect(ch: Int) {
@@ -381,12 +422,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startClockLoop() {
+        val dayFmt = SimpleDateFormat("EEEE", Locale("ar"))
         val fmt = SimpleDateFormat("hh:mm a - yyyy/MM/dd", Locale.US)
         val hmFmt = SimpleDateFormat("HH:mm", Locale.US)
         val runnable = object : Runnable {
             override fun run() {
                 val now = Date()
-                tvDateTime.text = fmt.format(now)
+                tvDateTime.text = "${dayFmt.format(now)}  |  ${fmt.format(now)}"
                 updateCountdownAndAdhan(hmFmt.format(now))
                 handler.postDelayed(this, 10000)
             }
