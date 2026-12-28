@@ -20,7 +20,7 @@ class QuranService : Service() {
     private val tag = "QURAN_BG"
 
     private var isPlaylistMode = false
-    private var currentSurahIndex = 0 // 0 = الفاتحة ... 113 = الناس
+    private var currentSurahIndex = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -36,6 +36,24 @@ class QuranService : Service() {
                 stopPlayer()
                 stopSelf()
                 return START_NOT_STICKY
+            }
+            "PAUSE" -> {
+                try {
+                    if (mediaPlayer?.isPlaying == true) {
+                        mediaPlayer?.pause()
+                    }
+                } catch (_: Exception) {}
+                return START_STICKY
+            }
+            "RESUME" -> {
+                try {
+                    if (mediaPlayer != null) {
+                        mediaPlayer?.start()
+                    } else if (isPlaylistMode) {
+                        playCurrentSurah()
+                    }
+                } catch (_: Exception) {}
+                return START_STICKY
             }
             "PLAY_MAHER" -> {
                 isPlaylistMode = true
@@ -63,7 +81,6 @@ class QuranService : Service() {
         startForeground(1, buildNotification(title))
         startStream(url)
 
-        // إرسال اسم السورة الحالية للشاشة الرئيسية
         sendBroadcast(Intent(ACTION_SURAH_CHANGED).apply {
             setPackage(packageName)
             putExtra("TITLE", title)
