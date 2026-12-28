@@ -51,7 +51,9 @@ class MainActivity : AppCompatActivity() {
     private var isAudioPlaying = true
     private var isReleasing = false
 
-    private lateinit var tvDateTime: TextView
+    private lateinit var tvDay: TextView
+    private lateinit var tvTime: TextView
+    private lateinit var tvDate: TextView
     private lateinit var tvNextPrayerBadge: TextView
     private lateinit var tvAudioStatus: TextView
     private lateinit var tvAdhanBanner: TextView
@@ -89,7 +91,9 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        tvDateTime = findViewById(R.id.tvDateTime)
+        tvDay = findViewById(R.id.tvDay)
+        tvTime = findViewById(R.id.tvTime)
+        tvDate = findViewById(R.id.tvDate)
         tvNextPrayerBadge = findViewById(R.id.tvNextPrayerBadge)
         tvAudioStatus = findViewById(R.id.tvAudioStatus)
         tvAdhanBanner = findViewById(R.id.tvAdhanBanner)
@@ -423,12 +427,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun startClockLoop() {
         val dayFmt = SimpleDateFormat("EEEE", Locale("ar"))
-        val fmt = SimpleDateFormat("hh:mm a - yyyy/MM/dd", Locale.US)
+        val timeFmt = SimpleDateFormat("hh:mm a", Locale.US)
+        val dateFmt = SimpleDateFormat("yyyy/MM/dd", Locale.US)
         val hmFmt = SimpleDateFormat("HH:mm", Locale.US)
         val runnable = object : Runnable {
             override fun run() {
                 val now = Date()
-                tvDateTime.text = "${dayFmt.format(now)}  |  ${fmt.format(now)}"
+                tvDay.text = dayFmt.format(now)
+                tvTime.text = timeFmt.format(now)
+                tvDate.text = dateFmt.format(now)
                 updateCountdownAndAdhan(hmFmt.format(now))
                 handler.postDelayed(this, 10000)
             }
