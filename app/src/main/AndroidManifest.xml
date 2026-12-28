@@ -13,7 +13,7 @@
         android:allowBackup="true"
         android:icon="@drawable/logo_sha"
         android:roundIcon="@drawable/logo_sha"
-        android:label="مشغل شعشاعة للرديترات"
+        android:label="CAMs View A7_GD"
         android:supportsRtl="true"
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.AppCompat.NoActionBar">
