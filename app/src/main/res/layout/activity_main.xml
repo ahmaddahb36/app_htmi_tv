@@ -208,33 +208,180 @@
     </LinearLayout>
 
     <!-- الشريط السفلي الزجاجي -->
+        <!-- الشريط السفلي الزجاجي -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:background="@drawable/bg_glass_bar"
-        android:paddingTop="7dp"
-        android:paddingBottom="7dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
         android:paddingStart="14dp"
         android:paddingEnd="14dp"
         android:layout_marginTop="8dp">
 
-        <TextView
-            android:id="@+id/tvPrayerBar"
+        <!-- شريط مواعيد الصلاة مع تحديد ذهبي للصلاة القادمة -->
+        <LinearLayout
+            android:id="@+id/prayerBarLayout"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:orientation="horizontal"
             android:gravity="center"
-            android:text="الفجر --:--  |  الظهر --:--  |  العصر --:--  |  المغرب --:--  |  العشاء --:--"
-            android:textColor="#FFFFFF"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:layout_marginBottom="5dp" />
+            android:layout_marginBottom="6dp">
+
+            <TextView
+                android:id="@+id/prayerFajr"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:paddingTop="3dp"
+                android:paddingBottom="3dp"
+                android:text="الفجر --:--"
+                android:textColor="#E2E8F0"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="|"
+                android:textColor="#475569"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp" />
+
+            <TextView
+                android:id="@+id/prayerDhuhr"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:paddingTop="3dp"
+                android:paddingBottom="3dp"
+                android:text="الظهر --:--"
+                android:textColor="#E2E8F0"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="|"
+                android:textColor="#475569"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp" />
+
+            <TextView
+                android:id="@+id/prayerAsr"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:paddingTop="3dp"
+                android:paddingBottom="3dp"
+                android:text="العصر --:--"
+                android:textColor="#E2E8F0"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="|"
+                android:textColor="#475569"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp" />
+
+            <TextView
+                android:id="@+id/prayerMaghrib"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:paddingTop="3dp"
+                android:paddingBottom="3dp"
+                android:text="المغرب --:--"
+                android:textColor="#E2E8F0"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="|"
+                android:textColor="#475569"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp" />
+
+            <TextView
+                android:id="@+id/prayerIsha"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:paddingTop="3dp"
+                android:paddingBottom="3dp"
+                android:text="العشاء --:--"
+                android:textColor="#E2E8F0"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:gravity="center_vertical">
+
+            <!-- زر تشغيل / إيقاف مؤقت دائري احترافي -->
+            <ImageView
+                android:id="@+id/btnPlayPause"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="@drawable/bg_btn_play_pause"
+                android:padding="7dp"
+                android:src="@drawable/ic_pause"
+                android:contentDescription="تشغيل أو إيقاف الصوت"
+                android:clickable="true"
+                android:focusable="true"
+                android:layout_marginEnd="10dp" />
+
+            <!-- مؤشر الصوت المتحرك (Equalizer) -->
+            <LinearLayout
+                android:id="@+id/eqContainer"
+                android:layout_width="wrap_content"
+                android:layout_height="18dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginEnd="8dp">
+                <View android:id="@+id/eqBar1" android:layout_width="3dp" android:layout_height="16dp" android:background="#4ADE80" android:layout_marginEnd="2dp" />
+                <View android:id="@+id/eqBar2" android:layout_width="3dp" android:layout_height="16dp" android:background="#22C55E" android:layout_marginEnd="2dp" />
+                <View android:id="@+id/eqBar3" android:layout_width="3dp" android:layout_height="16dp" android:background="#FFE082" android:layout_marginEnd="2dp" />
+                <View android:id="@+id/eqBar4" android:layout_width="3dp" android:layout_height="16dp" android:background="#22C55E" android:layout_marginEnd="2dp" />
+                <View android:id="@+id/eqBar5" android:layout_width="3dp" android:layout_height="16dp" android:background="#4ADE80" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvAudioStatus"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="إذاعة القرآن الكريم - بث مباشر"
+                android:textColor="#4ADE80"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvCredit"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="تم تطويره بواسطة A7_GD (Ahmad Abu Aldahab)"
+                android:textColor="#B0B9C6"
+                android:textSize="10sp"
+                android:letterSpacing="0.02" />
+        </LinearLayout>
+    </LinearLayout>
+
 
             <!-- زر تشغيل / إيقاف مؤقت صغير -->
             <TextView
