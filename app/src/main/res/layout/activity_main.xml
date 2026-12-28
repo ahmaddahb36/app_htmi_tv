@@ -47,7 +47,7 @@
                 android:textSize="10sp" />
         </LinearLayout>
 
-        <!-- اليوم + الوقت + التاريخ (مفصولة وبدون فواصل لتثبيت الاتجاه) -->
+        <!-- اليوم + الوقت + التاريخ بمسافات ثابتة مضمونة -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -63,33 +63,38 @@
                 android:text="الاثنين"
                 android:textColor="#FFE082"
                 android:textSize="14sp"
-                android:textStyle="bold"
-                android:layout_marginEnd="12dp" />
+                android:textStyle="bold" />
+
+            <Space
+                android:layout_width="18dp"
+                android:layout_height="1dp" />
 
             <TextView
                 android:id="@+id/tvTime"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layoutDirection="ltr"
                 android:textDirection="ltr"
                 android:text="03:45 PM"
                 android:textColor="#FFFFFF"
                 android:textSize="15sp"
                 android:textStyle="bold"
-                android:fontFamily="sans-serif-medium"
-                android:layout_marginEnd="12dp" />
+                android:fontFamily="sans-serif-medium" />
+
+            <Space
+                android:layout_width="18dp"
+                android:layout_height="1dp" />
 
             <TextView
                 android:id="@+id/tvDate"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layoutDirection="ltr"
                 android:textDirection="ltr"
                 android:text="2026/12/28"
                 android:textColor="#CBD5E1"
                 android:textSize="14sp"
                 android:fontFamily="sans-serif-medium" />
         </LinearLayout>
+
 
         <TextView
             android:id="@+id/tvNextPrayerBadge"
