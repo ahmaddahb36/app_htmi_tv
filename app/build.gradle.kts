@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.example.cams-view"
+    namespace = "com.example.camsview"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.cams-view.a7_gd"
+        applicationId = "com.camsview.a7gd"
         minSdk = 23
         targetSdk = 28
         versionCode = 1
