@@ -41,6 +41,7 @@ class MainActivity : AppCompatActivity() {
 
     private var libVlc: LibVLC? = null
     private val players = mutableListOf<MediaPlayer>()
+    private val reconnectRunnables = mutableMapOf<Int, Runnable>()
     private val animators = mutableListOf<ValueAnimator>()
     private val eqAnimators = mutableListOf<ValueAnimator>()
     private val handler = Handler(Looper.getMainLooper())
@@ -48,6 +49,7 @@ class MainActivity : AppCompatActivity() {
     private val prayerTimes = mutableMapOf<String, String>()
     private var lastAdhanKey = ""
     private var isAudioPlaying = true
+    private var isReleasing = false
 
     private lateinit var tvDateTime: TextView
     private lateinit var tvNextPrayerBadge: TextView
@@ -127,7 +129,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startAnimations() {
-        // حركة أعمدة الصوت (Equalizer)
         val eqIds = listOf(R.id.eqBar1, R.id.eqBar2, R.id.eqBar3, R.id.eqBar4, R.id.eqBar5)
         val durations = listOf(420L, 580L, 360L, 510L, 460L)
         eqIds.forEachIndexed { idx, id ->
@@ -144,7 +145,6 @@ class MainActivity : AppCompatActivity() {
             animators.add(anim)
         }
 
-        // نبض خفيف على شارات LIVE / NO SIGNAL
         val dotIds = listOf(
             R.id.liveDot1, R.id.liveDot2, R.id.liveDot3,
             R.id.liveDot4, R.id.liveDot5, R.id.liveDot6, R.id.liveDot7
@@ -160,7 +160,6 @@ class MainActivity : AppCompatActivity() {
             animators.add(anim)
         }
 
-        // نبض هادئ على شعار المحل
         val logo = findViewById<View>(R.id.ivLogo)
         val scaleAnim = ObjectAnimator.ofPropertyValuesHolder(
             logo,
@@ -177,10 +176,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun startCameras() {
         releaseCameras()
+        isReleasing = false
+
         val ip = prefs.getString("ip", "192.168.1.50") ?: "192.168.1.50"
         val port = prefs.getString("port", "554") ?: "554"
         val user = prefs.getString("user", "admin") ?: "admin"
         val pass = prefs.getString("pass", "123456") ?: "123456"
+
+        val encUser = Uri.encode(user)
+        val encPass = Uri.encode(pass)
 
         val camIds = listOf(R.id.cam1, R.id.cam2, R.id.cam3, R.id.cam4, R.id.cam5, R.id.cam6, R.id.cam7)
         val noSignalIds = listOf(
@@ -192,7 +196,13 @@ class MainActivity : AppCompatActivity() {
             R.id.liveDot4, R.id.liveDot5, R.id.liveDot6, R.id.liveDot7
         )
 
-        val options = arrayListOf("--rtsp-tcp", "--network-caching=400", "--no-audio")
+        val options = arrayListOf(
+            "--rtsp-tcp",
+            "--no-audio",
+            "--network-caching=350",
+            "--clock-jitter=0",
+            "--clock-synchro=0"
+        )
         libVlc = LibVLC(this, options)
 
         camIds.forEachIndexed { index, viewId ->
@@ -200,7 +210,9 @@ class MainActivity : AppCompatActivity() {
             val noSignalView = findViewById<View>(noSignalIds[index])
             val liveDot = findViewById<TextView>(liveDotIds[index])
             val ch = index + 1
-            val defaultUrl = "rtsp://$user:$pass@$ip:$port/Streaming/Channels/${if (ch == 1) "101" else "${ch}02"}"
+
+            // مسار Hikvision القياسي: الكاميرا 1 بث أساسي (101)، والبقية بث فرعي (X02) لتخفيف الحمل
+            val defaultUrl = "rtsp://$encUser:$encPass@$ip:$port/Streaming/Channels/${if (ch == 1) "101" else "${ch}02"}"
             val savedUrl = prefs.getString("cam_url_$ch", "")?.trim()
             val finalUrl = if (!savedUrl.isNullOrEmpty()) savedUrl else defaultUrl
 
@@ -212,25 +224,61 @@ class MainActivity : AppCompatActivity() {
                 when (event.type) {
                     MediaPlayer.Event.Playing,
                     MediaPlayer.Event.Vout -> runOnUiThread {
+                        cancelReconnect(ch)
                         setCameraStatus(noSignalView, liveDot, isLive = true)
                     }
                     MediaPlayer.Event.EncounteredError,
                     MediaPlayer.Event.EndReached,
                     MediaPlayer.Event.Stopped -> runOnUiThread {
                         setCameraStatus(noSignalView, liveDot, isLive = false)
+                        if (!isReleasing) {
+                            scheduleReconnect(ch, mp, finalUrl)
+                        }
                     }
                 }
             }
 
-            val media = Media(libVlc, Uri.parse(finalUrl))
+            playStream(mp, finalUrl)
+            players.add(mp)
+        }
+    }
+
+    private fun playStream(mp: MediaPlayer, url: String) {
+        val vlc = libVlc ?: return
+        try {
+            val media = Media(vlc, Uri.parse(url))
             media.setHWDecoderEnabled(true, false)
-            media.addOption(":network-caching=400")
             media.addOption(":rtsp-tcp")
+            media.addOption(":network-caching=350")
+            media.addOption(":clock-jitter=0")
+            media.addOption(":clock-synchro=0")
+            media.addOption(":drop-late-frames")
+            media.addOption(":skip-frames")
             mp.media = media
             media.release()
             mp.play()
-            players.add(mp)
+        } catch (_: Exception) {}
+    }
+
+    private fun scheduleReconnect(ch: Int, mp: MediaPlayer, url: String) {
+        if (reconnectRunnables.containsKey(ch)) return
+        val runnable = object : Runnable {
+            override fun run() {
+                reconnectRunnables.remove(ch)
+                if (!isReleasing && libVlc != null) {
+                    try {
+                        mp.stop()
+                    } catch (_: Exception) {}
+                    playStream(mp, url)
+                }
+            }
         }
+        reconnectRunnables[ch] = runnable
+        handler.postDelayed(runnable, 5000) // إعادة المحاولة كل 5 ثوانٍ
+    }
+
+    private fun cancelReconnect(ch: Int) {
+        reconnectRunnables.remove(ch)?.let { handler.removeCallbacks(it) }
     }
 
     private fun setCameraStatus(noSignalView: View, liveDot: TextView, isLive: Boolean) {
@@ -246,6 +294,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun releaseCameras() {
+        isReleasing = true
+        reconnectRunnables.values.forEach { handler.removeCallbacks(it) }
+        reconnectRunnables.clear()
         players.forEach {
             try { it.stop(); it.detachViews(); it.release() } catch (_: Exception) {}
         }
@@ -366,7 +417,6 @@ class MainActivity : AppCompatActivity() {
             "الصلاة القادمة: الفجر"
         }
 
-        // تحديد الصلاة القادمة بالإطار الذهبي
         val highlightName = if (nextName.isNotEmpty()) nextName else "الفجر"
         prayerViews.forEach { (name, tv) ->
             if (name == highlightName) {
@@ -433,7 +483,7 @@ class MainActivity : AppCompatActivity() {
         val etPass = field("Password", "pass", "123456", true)
 
         val camFields = (1..7).map { ch ->
-            field("رابط الكاميرا $ch (اختياري - يترك فارغاً لاستخدام الـ IP أعلاه)", "cam_url_$ch", "")
+            field("رابط الكاميرا $ch (اختياري - يترك فارغاً لمسار Hikvision التلقائي)", "cam_url_$ch", "")
         }
 
         Button(this).apply {
