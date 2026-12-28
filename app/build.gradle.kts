@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.example.hdmitest"
+    namespace = "com.example.cams-view"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.haauto.cctv"
+        applicationId = "com.cams-view.a7_gd"
         minSdk = 23
         targetSdk = 28
         versionCode = 1
