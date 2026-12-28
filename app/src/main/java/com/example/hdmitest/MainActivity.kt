@@ -1,4 +1,4 @@
-package com.example.hdmitest
+package com.example.camsviwe
 
 import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
