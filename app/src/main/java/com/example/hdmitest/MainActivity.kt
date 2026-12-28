@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -40,16 +41,19 @@ class MainActivity : AppCompatActivity() {
     private var libVlc: LibVLC? = null
     private val players = mutableListOf<MediaPlayer>()
     private val animators = mutableListOf<ValueAnimator>()
+    private val eqAnimators = mutableListOf<ValueAnimator>()
     private val handler = Handler(Looper.getMainLooper())
     private var pinBuffer = StringBuilder()
     private val prayerTimes = mutableMapOf<String, String>()
     private var lastAdhanKey = ""
+    private var isAudioPlaying = true
 
     private lateinit var tvDateTime: TextView
     private lateinit var tvPrayerBar: TextView
     private lateinit var tvNextPrayerBadge: TextView
     private lateinit var tvAudioStatus: TextView
     private lateinit var tvAdhanBanner: TextView
+    private lateinit var btnPlayPause: TextView
 
     private val defaultQuranUrl = "http://backup.qurango.net/radio/abdulbasit_abdulsamad_mojawwad/mp3"
     private val prefs by lazy { getSharedPreferences("sha_tv_prefs", Context.MODE_PRIVATE) }
@@ -72,9 +76,14 @@ class MainActivity : AppCompatActivity() {
         tvNextPrayerBadge = findViewById(R.id.tvNextPrayerBadge)
         tvAudioStatus = findViewById(R.id.tvAudioStatus)
         tvAdhanBanner = findViewById(R.id.tvAdhanBanner)
+        btnPlayPause = findViewById(R.id.btnPlayPause)
 
         findViewById<TextView>(R.id.btnSettings).setOnClickListener {
             showSettingsDialog()
+        }
+
+        btnPlayPause.setOnClickListener {
+            toggleAudioPlayback()
         }
 
         val filter = IntentFilter(QuranService.ACTION_SURAH_CHANGED)
@@ -91,6 +100,26 @@ class MainActivity : AppCompatActivity() {
         startClockLoop()
     }
 
+    private fun toggleAudioPlayback() {
+        isAudioPlaying = !isAudioPlaying
+        if (isAudioPlaying) {
+            btnPlayPause.text = "⏸"
+            eqAnimators.forEach { it.resume() }
+            val intent = Intent(this, QuranService::class.java).apply {
+                putExtra("ACTION", "RESUME")
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+            else startService(intent)
+        } else {
+            btnPlayPause.text = "▶"
+            eqAnimators.forEach { it.pause() }
+            val intent = Intent(this, QuranService::class.java).apply {
+                putExtra("ACTION", "PAUSE")
+            }
+            startService(intent)
+        }
+    }
+
     private fun startAnimations() {
         // حركة أعمدة الصوت (Equalizer)
         val eqIds = listOf(R.id.eqBar1, R.id.eqBar2, R.id.eqBar3, R.id.eqBar4, R.id.eqBar5)
@@ -105,10 +134,11 @@ class MainActivity : AppCompatActivity() {
                 interpolator = AccelerateDecelerateInterpolator()
                 start()
             }
+            eqAnimators.add(anim)
             animators.add(anim)
         }
 
-        // نبض خفيف على شارات LIVE
+        // نبض خفيف على شارات LIVE / NO SIGNAL
         val dotIds = listOf(
             R.id.liveDot1, R.id.liveDot2, R.id.liveDot3,
             R.id.liveDot4, R.id.liveDot5, R.id.liveDot6, R.id.liveDot7
@@ -147,18 +177,45 @@ class MainActivity : AppCompatActivity() {
         val pass = prefs.getString("pass", "123456") ?: "123456"
 
         val camIds = listOf(R.id.cam1, R.id.cam2, R.id.cam3, R.id.cam4, R.id.cam5, R.id.cam6, R.id.cam7)
+        val noSignalIds = listOf(
+            R.id.noSignal1, R.id.noSignal2, R.id.noSignal3,
+            R.id.noSignal4, R.id.noSignal5, R.id.noSignal6, R.id.noSignal7
+        )
+        val liveDotIds = listOf(
+            R.id.liveDot1, R.id.liveDot2, R.id.liveDot3,
+            R.id.liveDot4, R.id.liveDot5, R.id.liveDot6, R.id.liveDot7
+        )
+
         val options = arrayListOf("--rtsp-tcp", "--network-caching=400", "--no-audio")
         libVlc = LibVLC(this, options)
 
         camIds.forEachIndexed { index, viewId ->
             val layout = findViewById<VLCVideoLayout>(viewId)
+            val noSignalView = findViewById<View>(noSignalIds[index])
+            val liveDot = findViewById<TextView>(liveDotIds[index])
             val ch = index + 1
             val defaultUrl = "rtsp://$user:$pass@$ip:$port/Streaming/Channels/${if (ch == 1) "101" else "${ch}02"}"
             val savedUrl = prefs.getString("cam_url_$ch", "")?.trim()
             val finalUrl = if (!savedUrl.isNullOrEmpty()) savedUrl else defaultUrl
 
+            setCameraStatus(noSignalView, liveDot, isLive = false)
+
             val mp = MediaPlayer(libVlc)
             mp.attachViews(layout, null, false, false)
+            mp.setEventListener { event ->
+                when (event.type) {
+                    MediaPlayer.Event.Playing,
+                    MediaPlayer.Event.Vout -> runOnUiThread {
+                        setCameraStatus(noSignalView, liveDot, isLive = true)
+                    }
+                    MediaPlayer.Event.EncounteredError,
+                    MediaPlayer.Event.EndReached,
+                    MediaPlayer.Event.Stopped -> runOnUiThread {
+                        setCameraStatus(noSignalView, liveDot, isLive = false)
+                    }
+                }
+            }
+
             val media = Media(libVlc, Uri.parse(finalUrl))
             media.setHWDecoderEnabled(true, false)
             media.addOption(":network-caching=400")
@@ -167,6 +224,18 @@ class MainActivity : AppCompatActivity() {
             media.release()
             mp.play()
             players.add(mp)
+        }
+    }
+
+    private fun setCameraStatus(noSignalView: View, liveDot: TextView, isLive: Boolean) {
+        if (isLive) {
+            noSignalView.visibility = View.GONE
+            liveDot.text = "● LIVE"
+            liveDot.setTextColor(Color.parseColor("#4ADE80"))
+        } else {
+            noSignalView.visibility = View.VISIBLE
+            liveDot.text = "● NO SIGNAL"
+            liveDot.setTextColor(Color.parseColor("#EF4444"))
         }
     }
 
@@ -182,6 +251,10 @@ class MainActivity : AppCompatActivity() {
     private fun applyAudioSource() {
         val mode = prefs.getString("audio_mode", "MAHER") ?: "MAHER"
         val customUrl = prefs.getString("custom_audio_url", "")?.trim() ?: ""
+
+        isAudioPlaying = true
+        btnPlayPause.text = "⏸"
+        eqAnimators.forEach { it.resume() }
 
         when {
             mode == "MAHER" -> {
@@ -205,6 +278,9 @@ class MainActivity : AppCompatActivity() {
             else -> {
                 stopQuranService()
                 tvAudioStatus.text = "الصوت متوقف"
+                isAudioPlaying = false
+                btnPlayPause.text = "▶"
+                eqAnimators.forEach { it.pause() }
             }
         }
     }
@@ -245,7 +321,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startClockLoop() {
-        // أرقام إنجليزية دائماً (Locale.US)
         val fmt = SimpleDateFormat("hh:mm a - yyyy/MM/dd", Locale.US)
         val hmFmt = SimpleDateFormat("HH:mm", Locale.US)
         val runnable = object : Runnable {
@@ -300,7 +375,6 @@ class MainActivity : AppCompatActivity() {
         return parts[0].toInt() * 60 + parts[1].toInt()
     }
 
-    // الإعدادات المخفية بالريموت (2580)
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) {
             pinBuffer.append(keyCode - KeyEvent.KEYCODE_0)
@@ -337,12 +411,10 @@ class MainActivity : AppCompatActivity() {
         val etUser = field("Username (admin)", "user", "admin")
         val etPass = field("Password", "pass", "123456", true)
 
-        // روابط مستقلة لكل كاميرا (1 إلى 7)
         val camFields = (1..7).map { ch ->
             field("رابط الكاميرا $ch (اختياري - يترك فارغاً لاستخدام الـ IP أعلاه)", "cam_url_$ch", "")
         }
 
-        // زر اختيار سورة من الـ 114 سورة بصوت ماهر المعيقلي
         Button(this).apply {
             val savedIdx = prefs.getInt("surah_index", 0).coerceIn(0, QuranService.SURAHS.lastIndex)
             text = "اختيار سورة (ماهر المعيقلي): ${savedIdx + 1}. ${QuranService.SURAHS[savedIdx]}"
@@ -363,7 +435,6 @@ class MainActivity : AppCompatActivity() {
             layout.addView(this)
         }
 
-        // خيار إذاعة القرآن الكريم (CheckBox) + رابط صوت مباشر مخصص
         val cbQuran = CheckBox(this).apply {
             text = "تشغيل إذاعة القرآن الكريم (بدل السور)"
             isChecked = prefs.getString("audio_mode", "MAHER") == "RADIO"
