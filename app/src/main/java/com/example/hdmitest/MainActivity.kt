@@ -10,7 +10,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
 import android.net.Uri
-import android.widget.ImageView
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -22,6 +21,7 @@ import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -50,11 +50,11 @@ class MainActivity : AppCompatActivity() {
     private var isAudioPlaying = true
 
     private lateinit var tvDateTime: TextView
-    private lateinit var tvPrayerBar: TextView
     private lateinit var tvNextPrayerBadge: TextView
     private lateinit var tvAudioStatus: TextView
     private lateinit var tvAdhanBanner: TextView
-    private lateinit var btnPlayPause: TextView
+    private lateinit var btnPlayPause: ImageView
+    private val prayerViews = mutableMapOf<String, TextView>()
 
     private val defaultQuranUrl = "http://backup.qurango.net/radio/abdulbasit_abdulsamad_mojawwad/mp3"
     private val prefs by lazy { getSharedPreferences("sha_tv_prefs", Context.MODE_PRIVATE) }
@@ -73,11 +73,16 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         tvDateTime = findViewById(R.id.tvDateTime)
-        tvPrayerBar = findViewById(R.id.tvPrayerBar)
         tvNextPrayerBadge = findViewById(R.id.tvNextPrayerBadge)
         tvAudioStatus = findViewById(R.id.tvAudioStatus)
         tvAdhanBanner = findViewById(R.id.tvAdhanBanner)
         btnPlayPause = findViewById(R.id.btnPlayPause)
+
+        prayerViews["الفجر"] = findViewById(R.id.prayerFajr)
+        prayerViews["الظهر"] = findViewById(R.id.prayerDhuhr)
+        prayerViews["العصر"] = findViewById(R.id.prayerAsr)
+        prayerViews["المغرب"] = findViewById(R.id.prayerMaghrib)
+        prayerViews["العشاء"] = findViewById(R.id.prayerIsha)
 
         findViewById<TextView>(R.id.btnSettings).setOnClickListener {
             showSettingsDialog()
@@ -104,7 +109,7 @@ class MainActivity : AppCompatActivity() {
     private fun toggleAudioPlayback() {
         isAudioPlaying = !isAudioPlaying
         if (isAudioPlaying) {
-            btnPlayPause.text = "⏸"
+            btnPlayPause.setImageResource(R.drawable.ic_pause)
             eqAnimators.forEach { it.resume() }
             val intent = Intent(this, QuranService::class.java).apply {
                 putExtra("ACTION", "RESUME")
@@ -112,7 +117,7 @@ class MainActivity : AppCompatActivity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
             else startService(intent)
         } else {
-            btnPlayPause.text = "▶"
+            btnPlayPause.setImageResource(R.drawable.ic_play)
             eqAnimators.forEach { it.pause() }
             val intent = Intent(this, QuranService::class.java).apply {
                 putExtra("ACTION", "PAUSE")
@@ -254,7 +259,7 @@ class MainActivity : AppCompatActivity() {
         val customUrl = prefs.getString("custom_audio_url", "")?.trim() ?: ""
 
         isAudioPlaying = true
-        btnPlayPause.text = "⏸"
+        btnPlayPause.setImageResource(R.drawable.ic_pause)
         eqAnimators.forEach { it.resume() }
 
         when {
@@ -280,7 +285,7 @@ class MainActivity : AppCompatActivity() {
                 stopQuranService()
                 tvAudioStatus.text = "الصوت متوقف"
                 isAudioPlaying = false
-                btnPlayPause.text = "▶"
+                btnPlayPause.setImageResource(R.drawable.ic_play)
                 eqAnimators.forEach { it.pause() }
             }
         }
@@ -314,8 +319,11 @@ class MainActivity : AppCompatActivity() {
                 prayerTimes["المغرب"] = timings.getString("Maghrib").take(5)
                 prayerTimes["العشاء"] = timings.getString("Isha").take(5)
                 runOnUiThread {
-                    tvPrayerBar.text =
-                        "الفجر ${prayerTimes["الفجر"]}  |  الظهر ${prayerTimes["الظهر"]}  |  العصر ${prayerTimes["العصر"]}  |  المغرب ${prayerTimes["المغرب"]}  |  العشاء ${prayerTimes["العشاء"]}"
+                    prayerTimes.forEach { (name, time) ->
+                        prayerViews[name]?.text = "$name $time"
+                    }
+                    val hmFmt = SimpleDateFormat("HH:mm", Locale.US)
+                    updateCountdownAndAdhan(hmFmt.format(Date()))
                 }
             } catch (_: Exception) {}
         }
@@ -356,6 +364,18 @@ class MainActivity : AppCompatActivity() {
             "باقي لـ$nextName: ${nextDiff / 60}h ${nextDiff % 60}m"
         } else {
             "الصلاة القادمة: الفجر"
+        }
+
+        // تحديد الصلاة القادمة بالإطار الذهبي
+        val highlightName = if (nextName.isNotEmpty()) nextName else "الفجر"
+        prayerViews.forEach { (name, tv) ->
+            if (name == highlightName) {
+                tv.setBackgroundResource(R.drawable.bg_glass_gold)
+                tv.setTextColor(Color.parseColor("#FFE082"))
+            } else {
+                tv.background = null
+                tv.setTextColor(Color.parseColor("#E2E8F0"))
+            }
         }
     }
 
