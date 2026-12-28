@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "HA-Auto-CCTV"
+rootProject.name = "CAMs-View-A7_GD"
 include(":app")
