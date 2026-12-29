@@ -283,7 +283,6 @@ class MainActivity : AppCompatActivity() {
         updateDotAnimations(isChannelZero)
 
         if (isChannelZero) {
-            // شاشة واحدة كبيرة تعرض البث المقسوم الجاهز مباشرة من الـ DVR بدون أي تقسيم في التطبيق
             leftColumn.visibility = View.GONE
             rightColumn.visibility = View.GONE
             cam1Badge.text = "CH 0"
@@ -300,7 +299,6 @@ class MainActivity : AppCompatActivity() {
 
             startSinglePlayer(0, layout, noSignalView, liveDot, finalUrl)
         } else {
-            // العرض العادي: شبكة الـ 7 كاميرات
             leftColumn.visibility = View.VISIBLE
             rightColumn.visibility = View.VISIBLE
             cam1Badge.text = "1"
@@ -343,6 +341,9 @@ class MainActivity : AppCompatActivity() {
 
         val mp = MediaPlayer(libVlc)
         mp.attachViews(layout, null, false, false)
+        // ملء منطقة العرض بالكامل بدون حواف سوداء
+        mp.videoScale = MediaPlayer.ScaleType.SURFACE_FILL
+
         mp.setEventListener { event ->
             when (event.type) {
                 MediaPlayer.Event.Playing,
@@ -493,7 +494,7 @@ class MainActivity : AppCompatActivity() {
                 prayerTimes["العشاء"] = timings.getString("Isha").take(5)
                 runOnUiThread {
                     prayerTimes.forEach { (name, time) ->
-                        prayerViews[name]?.text = "$name $time"
+                        prayerViews[name]?.text = "$name  $time"
                     }
                     val hmFmt = SimpleDateFormat("HH:mm", Locale.US)
                     updateCountdownAndAdhan(hmFmt.format(Date()))
@@ -547,7 +548,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         tvNextPrayerBadge.text = if (nextName.isNotEmpty()) {
-            "باقي لـ$nextName: ${nextDiff / 60}h ${nextDiff % 60}m"
+            "باقي لـ$nextName\n${nextDiff / 60}h ${nextDiff % 60}m"
         } else {
             "الصلاة القادمة: الفجر"
         }
