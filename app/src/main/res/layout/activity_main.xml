@@ -60,7 +60,7 @@
                 android:id="@+id/tvDay"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="الاثنين"
+                android:text="الثلاثاء"
                 android:textColor="#FFE082"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -74,7 +74,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textDirection="ltr"
-                android:text="03:45 PM"
+                android:text="04:00 PM"
                 android:textColor="#FFFFFF"
                 android:textSize="15sp"
                 android:textStyle="bold"
@@ -89,12 +89,11 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textDirection="ltr"
-                android:text="2026/12/28"
+                android:text="2026/12/29"
                 android:textColor="#CBD5E1"
                 android:textSize="14sp"
                 android:fontFamily="sans-serif-medium" />
         </LinearLayout>
-
 
         <TextView
             android:id="@+id/tvNextPrayerBadge"
@@ -128,20 +127,22 @@
             android:focusable="true" />
     </LinearLayout>
 
-    <!-- شبكة الكاميرات (3 + كبيرة بالوسط + 3) -->
+    <!-- منطقة العرض: شاشة كاملة لـ Channel Zero، أو 7 كاميرات في الوضع العادي -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
         android:orientation="horizontal">
 
-        <!-- العمود الأول (2، 3، 4) -->
+        <!-- العمود الأول (2، 3، 4) - يختفي تلقائياً في وضع Channel Zero -->
         <LinearLayout
+            android:id="@+id/leftColumn"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:layout_marginEnd="6dp">
+            android:layout_marginEnd="6dp"
+            android:visibility="gone">
 
             <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@drawable/bg_glass_card" android:padding="2dp" android:layout_marginBottom="6dp">
                 <org.videolan.libvlc.util.VLCVideoLayout android:id="@+id/cam2" android:layout_width="match_parent" android:layout_height="match_parent" />
@@ -174,21 +175,19 @@
             </FrameLayout>
         </LinearLayout>
 
-        <!-- الكاميرا الرئيسية بالوسط (1) -->
+        <!-- الشاشة الرئيسية: تأخذ كامل العرض في وضع Channel Zero بدون أي تقسيم -->
         <FrameLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="2.2"
             android:background="@drawable/bg_glass_card"
-            android:padding="2dp"
-            android:layout_marginStart="2dp"
-            android:layout_marginEnd="2dp">
+            android:padding="2dp">
             <org.videolan.libvlc.util.VLCVideoLayout android:id="@+id/cam1" android:layout_width="match_parent" android:layout_height="match_parent" />
             <LinearLayout android:id="@+id/noSignal1" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#E0070B10" android:gravity="center" android:orientation="vertical">
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="NO SIGNAL" android:textColor="#EF4444" android:textSize="26sp" android:textStyle="bold" android:fontFamily="monospace" android:letterSpacing="0.16" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="CAM 1 • لا توجد إشارة" android:textColor="#94A3B8" android:textSize="12sp" android:fontFamily="monospace" android:layout_marginTop="4dp" />
+                <TextView android:id="@+id/noSignal1Sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="CHANNEL ZERO • لا توجد إشارة" android:textColor="#94A3B8" android:textSize="12sp" android:fontFamily="monospace" android:layout_marginTop="4dp" />
             </LinearLayout>
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|start" android:layout_margin="8dp" android:background="@drawable/bg_glass_pill" android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="3dp" android:paddingBottom="3dp" android:text="1" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" />
+            <TextView android:id="@+id/cam1Badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|start" android:layout_margin="8dp" android:background="@drawable/bg_glass_pill" android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="3dp" android:paddingBottom="3dp" android:text="CH 0" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" />
             <TextView android:id="@+id/liveDot1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|start" android:layout_margin="8dp" android:background="@drawable/bg_glass_pill" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="3dp" android:paddingBottom="3dp" android:text="● NO SIGNAL" android:textColor="#EF4444" android:textSize="11sp" android:textStyle="bold" />
             <TextView
                 android:id="@+id/tvAdhanBanner"
@@ -204,13 +203,15 @@
                 android:visibility="gone" />
         </FrameLayout>
 
-        <!-- العمود الثالث (5، 6، 7) -->
+        <!-- العمود الثالث (5، 6، 7) - يختفي تلقائياً في وضع Channel Zero -->
         <LinearLayout
+            android:id="@+id/rightColumn"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:layout_marginStart="6dp">
+            android:layout_marginStart="6dp"
+            android:visibility="gone">
 
             <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@drawable/bg_glass_card" android:padding="2dp" android:layout_marginBottom="6dp">
                 <org.videolan.libvlc.util.VLCVideoLayout android:id="@+id/cam5" android:layout_width="match_parent" android:layout_height="match_parent" />
