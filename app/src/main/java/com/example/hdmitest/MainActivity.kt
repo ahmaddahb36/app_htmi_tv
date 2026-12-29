@@ -23,6 +23,8 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -44,6 +46,7 @@ class MainActivity : AppCompatActivity() {
     private val reconnectRunnables = mutableMapOf<Int, Runnable>()
     private val animators = mutableListOf<ValueAnimator>()
     private val eqAnimators = mutableListOf<ValueAnimator>()
+    private val dotAnimators = mutableListOf<ValueAnimator>()
     private val handler = Handler(Looper.getMainLooper())
     private var pinBuffer = StringBuilder()
     private val prayerTimes = mutableMapOf<String, String>()
@@ -59,9 +62,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvAdhanBanner: TextView
     private lateinit var tvAzkar: TextView
     private lateinit var btnPlayPause: ImageView
+    private lateinit var leftColumn: View
+    private lateinit var rightColumn: View
+    private lateinit var cam1Badge: TextView
+    private lateinit var noSignal1Sub: TextView
     private val prayerViews = mutableMapOf<String, TextView>()
 
-    // خريطة أرقام القنوات لكل مكان في الشاشة (1 إلى 7)
+    // خريطة أرقام القنوات للوضع العادي (1 إلى 7)
     private val cameraStreams = listOf(
         "101",  // مكان 1 -> قناة 1
         "302",  // مكان 2 -> قناة 3
@@ -110,6 +117,10 @@ class MainActivity : AppCompatActivity() {
         tvAdhanBanner = findViewById(R.id.tvAdhanBanner)
         tvAzkar = findViewById(R.id.tvAzkar)
         btnPlayPause = findViewById(R.id.btnPlayPause)
+        leftColumn = findViewById(R.id.leftColumn)
+        rightColumn = findViewById(R.id.rightColumn)
+        cam1Badge = findViewById(R.id.cam1Badge)
+        noSignal1Sub = findViewById(R.id.noSignal1Sub)
 
         prayerViews["الفجر"] = findViewById(R.id.prayerFajr)
         prayerViews["الظهر"] = findViewById(R.id.prayerDhuhr)
@@ -202,21 +213,6 @@ class MainActivity : AppCompatActivity() {
             animators.add(anim)
         }
 
-        val dotIds = listOf(
-            R.id.liveDot1, R.id.liveDot2, R.id.liveDot3,
-            R.id.liveDot4, R.id.liveDot5, R.id.liveDot6, R.id.liveDot7
-        )
-        dotIds.forEachIndexed { idx, id ->
-            val dot = findViewById<View>(id)
-            val anim = ObjectAnimator.ofFloat(dot, "alpha", 1.0f, 0.45f).apply {
-                duration = 950L + (idx * 60L)
-                repeatCount = ValueAnimator.INFINITE
-                repeatMode = ValueAnimator.REVERSE
-                start()
-            }
-            animators.add(anim)
-        }
-
         val logo = findViewById<View>(R.id.ivLogo)
         val scaleAnim = ObjectAnimator.ofPropertyValuesHolder(
             logo,
@@ -231,9 +227,37 @@ class MainActivity : AppCompatActivity() {
         animators.add(scaleAnim)
     }
 
+    private fun updateDotAnimations(isChannelZero: Boolean) {
+        dotAnimators.forEach { it.cancel() }
+        dotAnimators.clear()
+
+        val dotIds = if (isChannelZero) {
+            listOf(R.id.liveDot1)
+        } else {
+            listOf(
+                R.id.liveDot1, R.id.liveDot2, R.id.liveDot3,
+                R.id.liveDot4, R.id.liveDot5, R.id.liveDot6, R.id.liveDot7
+            )
+        }
+
+        dotIds.forEachIndexed { idx, id ->
+            val dot = findViewById<View>(id)
+            val anim = ObjectAnimator.ofFloat(dot, "alpha", 1.0f, 0.45f).apply {
+                duration = 950L + (idx * 60L)
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.REVERSE
+                start()
+            }
+            dotAnimators.add(anim)
+        }
+    }
+
     private fun startCameras() {
         releaseCameras()
         isReleasing = false
+
+        val displayMode = prefs.getString("display_mode", "CHANNEL_ZERO") ?: "CHANNEL_ZERO"
+        val isChannelZero = displayMode == "CHANNEL_ZERO"
 
         val ip = prefs.getString("ip", "192.168.1.50") ?: "192.168.1.50"
         val port = prefs.getString("port", "554") ?: "554"
@@ -243,61 +267,102 @@ class MainActivity : AppCompatActivity() {
         val encUser = Uri.encode(user)
         val encPass = Uri.encode(pass)
 
-        val camIds = listOf(R.id.cam1, R.id.cam2, R.id.cam3, R.id.cam4, R.id.cam5, R.id.cam6, R.id.cam7)
-        val noSignalIds = listOf(
-            R.id.noSignal1, R.id.noSignal2, R.id.noSignal3,
-            R.id.noSignal4, R.id.noSignal5, R.id.noSignal6, R.id.noSignal7
-        )
-        val liveDotIds = listOf(
-            R.id.liveDot1, R.id.liveDot2, R.id.liveDot3,
-            R.id.liveDot4, R.id.liveDot5, R.id.liveDot6, R.id.liveDot7
-        )
-
         val options = arrayListOf(
             "--rtsp-tcp",
             "--no-audio",
-            "--network-caching=350",
+            "--no-sub-autodetect-file",
+            "--no-spu",
+            "--no-osd",
+            "--drop-late-frames",
+            "--skip-frames",
+            "--network-caching=450",
             "--clock-jitter=0",
             "--clock-synchro=0"
         )
         libVlc = LibVLC(this, options)
+        updateDotAnimations(isChannelZero)
 
-        camIds.forEachIndexed { index, viewId ->
-            val layout = findViewById<VLCVideoLayout>(viewId)
-            val noSignalView = findViewById<View>(noSignalIds[index])
-            val liveDot = findViewById<TextView>(liveDotIds[index])
-            val slot = index + 1
-            val streamId = cameraStreams[index]
+        if (isChannelZero) {
+            // شاشة واحدة كبيرة تعرض البث المقسوم الجاهز مباشرة من الـ DVR بدون أي تقسيم في التطبيق
+            leftColumn.visibility = View.GONE
+            rightColumn.visibility = View.GONE
+            cam1Badge.text = "CH 0"
+            noSignal1Sub.text = "CHANNEL ZERO • لا توجد إشارة"
 
-            val defaultUrl = "rtsp://$encUser:$encPass@$ip:$port/Streaming/Channels/$streamId"
-            val savedUrl = prefs.getString("cam_url_$slot", "")?.trim()
-            val finalUrl = if (!savedUrl.isNullOrEmpty()) savedUrl else defaultUrl
+            val layout = findViewById<VLCVideoLayout>(R.id.cam1)
+            val noSignalView = findViewById<View>(R.id.noSignal1)
+            val liveDot = findViewById<TextView>(R.id.liveDot1)
 
-            setCameraStatus(noSignalView, liveDot, isLive = false)
+            val chZeroStream = prefs.getString("ch_zero_stream", "001")?.trim().orEmpty().ifEmpty { "001" }
+            val defaultChZeroUrl = "rtsp://$encUser:$encPass@$ip:$port/Streaming/Channels/$chZeroStream"
+            val customChZeroUrl = prefs.getString("ch_zero_url", "")?.trim().orEmpty()
+            val finalUrl = if (customChZeroUrl.isNotEmpty()) customChZeroUrl else defaultChZeroUrl
 
-            val mp = MediaPlayer(libVlc)
-            mp.attachViews(layout, null, false, false)
-            mp.setEventListener { event ->
-                when (event.type) {
-                    MediaPlayer.Event.Playing,
-                    MediaPlayer.Event.Vout -> runOnUiThread {
-                        cancelReconnect(slot)
-                        setCameraStatus(noSignalView, liveDot, isLive = true)
-                    }
-                    MediaPlayer.Event.EncounteredError,
-                    MediaPlayer.Event.EndReached,
-                    MediaPlayer.Event.Stopped -> runOnUiThread {
-                        setCameraStatus(noSignalView, liveDot, isLive = false)
-                        if (!isReleasing) {
-                            scheduleReconnect(slot, mp, finalUrl)
-                        }
+            startSinglePlayer(0, layout, noSignalView, liveDot, finalUrl)
+        } else {
+            // العرض العادي: شبكة الـ 7 كاميرات
+            leftColumn.visibility = View.VISIBLE
+            rightColumn.visibility = View.VISIBLE
+            cam1Badge.text = "1"
+            noSignal1Sub.text = "CAM 1 • لا توجد إشارة"
+
+            val camIds = listOf(R.id.cam1, R.id.cam2, R.id.cam3, R.id.cam4, R.id.cam5, R.id.cam6, R.id.cam7)
+            val noSignalIds = listOf(
+                R.id.noSignal1, R.id.noSignal2, R.id.noSignal3,
+                R.id.noSignal4, R.id.noSignal5, R.id.noSignal6, R.id.noSignal7
+            )
+            val liveDotIds = listOf(
+                R.id.liveDot1, R.id.liveDot2, R.id.liveDot3,
+                R.id.liveDot4, R.id.liveDot5, R.id.liveDot6, R.id.liveDot7
+            )
+
+            camIds.forEachIndexed { index, viewId ->
+                val layout = findViewById<VLCVideoLayout>(viewId)
+                val noSignalView = findViewById<View>(noSignalIds[index])
+                val liveDot = findViewById<TextView>(liveDotIds[index])
+                val slot = index + 1
+                val streamId = cameraStreams[index]
+
+                val defaultUrl = "rtsp://$encUser:$encPass@$ip:$port/Streaming/Channels/$streamId"
+                val savedUrl = prefs.getString("cam_url_$slot", "")?.trim()
+                val finalUrl = if (!savedUrl.isNullOrEmpty()) savedUrl else defaultUrl
+
+                startSinglePlayer(slot, layout, noSignalView, liveDot, finalUrl)
+            }
+        }
+    }
+
+    private fun startSinglePlayer(
+        slot: Int,
+        layout: VLCVideoLayout,
+        noSignalView: View,
+        liveDot: TextView,
+        finalUrl: String
+    ) {
+        setCameraStatus(noSignalView, liveDot, isLive = false)
+
+        val mp = MediaPlayer(libVlc)
+        mp.attachViews(layout, null, false, false)
+        mp.setEventListener { event ->
+            when (event.type) {
+                MediaPlayer.Event.Playing,
+                MediaPlayer.Event.Vout -> runOnUiThread {
+                    cancelReconnect(slot)
+                    setCameraStatus(noSignalView, liveDot, isLive = true)
+                }
+                MediaPlayer.Event.EncounteredError,
+                MediaPlayer.Event.EndReached,
+                MediaPlayer.Event.Stopped -> runOnUiThread {
+                    setCameraStatus(noSignalView, liveDot, isLive = false)
+                    if (!isReleasing) {
+                        scheduleReconnect(slot, mp, finalUrl)
                     }
                 }
             }
-
-            playStream(mp, finalUrl)
-            players.add(mp)
         }
+
+        playStream(mp, finalUrl)
+        players.add(mp)
     }
 
     private fun playStream(mp: MediaPlayer, url: String) {
@@ -306,7 +371,7 @@ class MainActivity : AppCompatActivity() {
             val media = Media(vlc, Uri.parse(url))
             media.setHWDecoderEnabled(true, false)
             media.addOption(":rtsp-tcp")
-            media.addOption(":network-caching=350")
+            media.addOption(":network-caching=450")
             media.addOption(":clock-jitter=0")
             media.addOption(":clock-synchro=0")
             media.addOption(":drop-late-frames")
@@ -538,6 +603,32 @@ class MainActivity : AppCompatActivity() {
         }
         scroll.addView(layout)
 
+        TextView(this).apply {
+            text = "نوع عرض الكاميرات:"
+            setTextColor(Color.BLACK)
+            textSize = 15f
+            setPadding(0, 0, 0, 8)
+            layout.addView(this)
+        }
+
+        val currentMode = prefs.getString("display_mode", "CHANNEL_ZERO") ?: "CHANNEL_ZERO"
+        val rgMode = RadioGroup(this).apply {
+            orientation = RadioGroup.VERTICAL
+            layout.addView(this)
+        }
+        RadioButton(this).apply {
+            id = View.generateViewId()
+            text = "Channel Zero (شاشة واحدة مقسومة من الـ DVR - الأخف والأسرع)"
+            isChecked = currentMode == "CHANNEL_ZERO"
+            rgMode.addView(this)
+        }
+        val rbNormal = RadioButton(this).apply {
+            id = View.generateViewId()
+            text = "العادي (7 كاميرات منفصلة)"
+            isChecked = currentMode == "NORMAL"
+            rgMode.addView(this)
+        }
+
         fun field(hint: String, key: String, def: String, secret: Boolean = false): EditText {
             return EditText(this).apply {
                 this.hint = hint
@@ -556,9 +647,12 @@ class MainActivity : AppCompatActivity() {
         val etUser = field("Username (admin)", "user", "admin")
         val etPass = field("Password (Abed1970)", "pass", "Abed1970", false)
 
+        val etChZeroStream = field("رقم قناة Channel Zero (الافتراضي 001 أو 1)", "ch_zero_stream", "001")
+        val etChZeroUrl = field("رابط Channel Zero مخصص (اختياري)", "ch_zero_url", "")
+
         val camFields = (1..7).mapIndexed { idx, slot ->
             val streamId = cameraStreams[idx]
-            field("رابط الكاميرا $slot (اختياري - الافتراضي قناة $streamId)", "cam_url_$slot", "")
+            field("رابط الكاميرا $slot في الوضع العادي (اختياري - افتراضي $streamId)", "cam_url_$slot", "")
         }
 
         Button(this).apply {
@@ -594,18 +688,22 @@ class MainActivity : AppCompatActivity() {
             .setView(scroll)
             .setPositiveButton("حفظ وتشغيل") { _, _ ->
                 val customAudio = etCustomAudio.text.toString().trim()
-                val newMode = when {
+                val newAudioMode = when {
                     cbQuran.isChecked -> "RADIO"
                     customAudio.isNotEmpty() -> "CUSTOM"
                     else -> "MAHER"
                 }
+                val newDisplayMode = if (rbNormal.isChecked) "NORMAL" else "CHANNEL_ZERO"
 
                 val editor = prefs.edit()
+                    .putString("display_mode", newDisplayMode)
                     .putString("ip", etIp.text.toString().trim())
                     .putString("port", etPort.text.toString().trim())
                     .putString("user", etUser.text.toString().trim())
                     .putString("pass", etPass.text.toString().trim())
-                    .putString("audio_mode", newMode)
+                    .putString("ch_zero_stream", etChZeroStream.text.toString().trim().ifEmpty { "001" })
+                    .putString("ch_zero_url", etChZeroUrl.text.toString().trim())
+                    .putString("audio_mode", newAudioMode)
                     .putString("custom_audio_url", customAudio)
                     .putString("pin", etPin.text.toString().trim())
 
@@ -625,6 +723,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         animators.forEach { it.cancel() }
+        dotAnimators.forEach { it.cancel() }
         try { unregisterReceiver(surahReceiver) } catch (_: Exception) {}
         releaseCameras()
         super.onDestroy()
