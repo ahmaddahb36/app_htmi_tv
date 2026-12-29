@@ -61,6 +61,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnPlayPause: ImageView
     private val prayerViews = mutableMapOf<String, TextView>()
 
+    // خريطة أرقام القنوات لكل مكان في الشاشة (1 إلى 7)
+    private val cameraStreams = listOf(
+        "101",  // مكان 1 -> قناة 1
+        "302",  // مكان 2 -> قناة 3
+        "502",  // مكان 3 -> قناة 5
+        "1402", // مكان 4 -> قناة 14
+        "702",  // مكان 5 -> قناة 7
+        "1102", // مكان 6 -> قناة 11
+        "802"   // مكان 7 -> قناة 8
+    )
+
     private val azkarList = listOf(
         "سبحان الله وبحمده، سبحان الله العظيم",
         "الحمد لله حمداً كثيراً طيباً مباركاً فيه",
@@ -227,7 +238,7 @@ class MainActivity : AppCompatActivity() {
         val ip = prefs.getString("ip", "192.168.1.50") ?: "192.168.1.50"
         val port = prefs.getString("port", "554") ?: "554"
         val user = prefs.getString("user", "admin") ?: "admin"
-        val pass = prefs.getString("pass", "123456") ?: "123456"
+        val pass = prefs.getString("pass", "Abed1970") ?: "Abed1970"
 
         val encUser = Uri.encode(user)
         val encPass = Uri.encode(pass)
@@ -255,10 +266,11 @@ class MainActivity : AppCompatActivity() {
             val layout = findViewById<VLCVideoLayout>(viewId)
             val noSignalView = findViewById<View>(noSignalIds[index])
             val liveDot = findViewById<TextView>(liveDotIds[index])
-            val ch = index + 1
+            val slot = index + 1
+            val streamId = cameraStreams[index]
 
-            val defaultUrl = "rtsp://$encUser:$encPass@$ip:$port/Streaming/Channels/${if (ch == 1) "101" else "${ch}02"}"
-            val savedUrl = prefs.getString("cam_url_$ch", "")?.trim()
+            val defaultUrl = "rtsp://$encUser:$encPass@$ip:$port/Streaming/Channels/$streamId"
+            val savedUrl = prefs.getString("cam_url_$slot", "")?.trim()
             val finalUrl = if (!savedUrl.isNullOrEmpty()) savedUrl else defaultUrl
 
             setCameraStatus(noSignalView, liveDot, isLive = false)
@@ -269,7 +281,7 @@ class MainActivity : AppCompatActivity() {
                 when (event.type) {
                     MediaPlayer.Event.Playing,
                     MediaPlayer.Event.Vout -> runOnUiThread {
-                        cancelReconnect(ch)
+                        cancelReconnect(slot)
                         setCameraStatus(noSignalView, liveDot, isLive = true)
                     }
                     MediaPlayer.Event.EncounteredError,
@@ -277,7 +289,7 @@ class MainActivity : AppCompatActivity() {
                     MediaPlayer.Event.Stopped -> runOnUiThread {
                         setCameraStatus(noSignalView, liveDot, isLive = false)
                         if (!isReleasing) {
-                            scheduleReconnect(ch, mp, finalUrl)
+                            scheduleReconnect(slot, mp, finalUrl)
                         }
                     }
                 }
@@ -305,11 +317,11 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {}
     }
 
-    private fun scheduleReconnect(ch: Int, mp: MediaPlayer, url: String) {
-        if (reconnectRunnables.containsKey(ch)) return
+    private fun scheduleReconnect(slot: Int, mp: MediaPlayer, url: String) {
+        if (reconnectRunnables.containsKey(slot)) return
         val runnable = object : Runnable {
             override fun run() {
-                reconnectRunnables.remove(ch)
+                reconnectRunnables.remove(slot)
                 if (!isReleasing && libVlc != null) {
                     try {
                         mp.stop()
@@ -318,12 +330,12 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        reconnectRunnables[ch] = runnable
+        reconnectRunnables[slot] = runnable
         handler.postDelayed(runnable, 5000)
     }
 
-    private fun cancelReconnect(ch: Int) {
-        reconnectRunnables.remove(ch)?.let { handler.removeCallbacks(it) }
+    private fun cancelReconnect(slot: Int) {
+        reconnectRunnables.remove(slot)?.let { handler.removeCallbacks(it) }
     }
 
     private fun setCameraStatus(noSignalView: View, liveDot: TextView, isLive: Boolean) {
@@ -530,7 +542,11 @@ class MainActivity : AppCompatActivity() {
             return EditText(this).apply {
                 this.hint = hint
                 setText(prefs.getString(key, def))
-                if (secret) inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                inputType = if (secret) {
+                    InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                } else {
+                    InputType.TYPE_CLASS_TEXT
+                }
                 layout.addView(this)
             }
         }
@@ -538,10 +554,11 @@ class MainActivity : AppCompatActivity() {
         val etIp = field("DVR IP (مثال 192.168.1.50)", "ip", "192.168.1.50")
         val etPort = field("Port (554)", "port", "554")
         val etUser = field("Username (admin)", "user", "admin")
-        val etPass = field("Password", "pass", "123456", true)
+        val etPass = field("Password (Abed1970)", "pass", "Abed1970", false)
 
-        val camFields = (1..7).map { ch ->
-            field("رابط الكاميرا $ch (اختياري - يترك فارغاً لمسار Hikvision التلقائي)", "cam_url_$ch", "")
+        val camFields = (1..7).mapIndexed { idx, slot ->
+            val streamId = cameraStreams[idx]
+            field("رابط الكاميرا $slot (اختياري - الافتراضي قناة $streamId)", "cam_url_$slot", "")
         }
 
         Button(this).apply {
